@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { produced } from "../js/index.js";
+import { liveNetwork } from "../js/cassettes.js";
 import { STEPS } from "../js/steps.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -116,5 +117,35 @@ cucumber.Then("nothing else is checked", function () {});
   });
   define("Then", "that scenario passes", function () {
     if (this.inner.status !== 0) throw new Error(this.inner.stdout + this.inner.stderr);
+  });
+  // The network a recording goes through: the global fetch as a session starts, whatever
+  // a step puts in globalThis after that. A step's fetch that came back to itself is stopped.
+  define("Given", "the network a session that starts now records through", function () {
+    const real = globalThis.fetch;
+    const seen = (this.seen = { start: 0, step: 0 });
+    globalThis.fetch = async () => (seen.start++, new Response("the global fetch at the start"));
+    this.pubtest.cleanup(() => { globalThis.fetch = real; });
+    this.atStart = globalThis.fetch;
+    this.network = liveNetwork();
+  });
+  define("Given", "a step's own global fetch, which calls that network", function () {
+    globalThis.fetch = async (...args) => {
+      if (++this.seen.step > 3) throw new Error("the step's own fetch is its own network: it calls itself");
+      return this.network.fetch(...args);
+    };
+  });
+  define("Given", "the step's own global fetch is taken away again", function () {
+    globalThis.fetch = this.atStart;
+  });
+  const answered = async (world, response) => {
+    const times = (n) => `${n} time${n === 1 ? "" : "s"}`;
+    const calls = (n) => `${n} call${n === 1 ? "" : "s"}`;
+    return `${await response.text()}, called ${times(world.seen.start)} by ${calls(world.seen.step)}`;
+  };
+  define("When", "I send a request with the global fetch", async function () {
+    await this.attempt(async () => answered(this, await fetch("https://example.org/")));
+  });
+  define("When", "I send a request through the network", async function () {
+    await this.attempt(async () => answered(this, await this.network.fetch("https://example.org/")));
   });
 }

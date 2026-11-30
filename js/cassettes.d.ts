@@ -48,6 +48,8 @@ export interface Settings {
 
 export function settings(root: string, env?: Record<string, string | undefined>): Promise<Settings>;
 export function startSession(found: Settings): void;
+/** The network a recording goes through: the global fetch as it is when this is called. */
+export function liveNetwork(): { readonly fetch: typeof fetch };
 /** The warning a recording through the real network into pubrules.json's "DIR" gives, or null. */
 export function standInOnly(found: Settings, realNetwork: boolean): string | null;
 export function pathFor(scenario: Scenario, found: Settings): string;

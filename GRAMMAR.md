@@ -370,7 +370,9 @@ place of the file name).
 its Givens put on it (`Faulty`), its cassette read at its first call. When it
 passes, a recorded call that neither it nor a program it ran made fails it, as
 does a call that had no recording, even one the code caught. In record mode it
-runs on `use(Recorder(network, ...))`, saved when it passes: a scenario that
+runs on `use(Recorder(network, ...))` (in Node the global fetch as it is when the
+first scenario starts, so a step's own fetch in `globalThis` is never the network),
+saved when it passes: a scenario that
 made no call has no cassette (its old one goes), and a program it ran that
 made the calls gives the scenario its recording. Both it and a program making
 calls is refused: a cassette holds one process's calls. A recording keeps,

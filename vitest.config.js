@@ -6,7 +6,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   plugins: [quickpickle()],
   test: {
-    include: ["features/*.feature"],
+    include: ["features/*.feature", "test/features/*.feature"],
     setupFiles: ["test/quickpickle.js"],
     // quickpickle inlined, so vite resolves its imports (pngjs/browser) as Node does not.
     server: { deps: { inline: ["quickpickle"] } },
