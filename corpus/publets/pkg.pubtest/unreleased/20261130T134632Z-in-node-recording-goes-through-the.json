@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "In Node, recording goes through the global fetch as it is when the first scenario starts, not the one there at each call: a step that puts a fetch of its own in globalThis, which calls the recording, no longer calls itself until the process runs out of memory"
-}
