@@ -125,6 +125,15 @@ export function startSession(found) {
   process.env[CASSETTES] = fs.realpathSync(found.cassettes);
 }
 
+/** The network a recording goes through: the global fetch there is now, as the session
+ * starts. A step may put a fetch of its own in globalThis (code under test that uses the
+ * global one), which often calls through the harness itself: looked up at each call, that
+ * fetch would be the network it calls, without end. */
+export function liveNetwork() {
+  const fetch = globalThis.fetch;
+  return Object.freeze({ fetch: (...args) => fetch(...args) });
+}
+
 /** The warning a recording gives when it records the real network into pubrules.json's
  * "DIR": that form is for a suite whose record transport is a stand-in (the harness
  * scenarios' inner suites), since the repository is no place for what real services answered. */

@@ -6,7 +6,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { binVar, Context, deepEqual, dig, filesIn, includes, isEmpty, matches, repository, Result, same, show, split, yamlDocuments } from "./core.js";
-import { fromPickle, fromQuickpickle, matchesName, NEVER, selected, settings, standInOnly, startSession, supportHash, Tape, textHash, transports } from "./cassettes.js";
+import { NEVER, Tape, fromPickle, fromQuickpickle, liveNetwork, matchesName, selected, settings, standInOnly, startSession, supportHash, textHash, transports } from "./cassettes.js";
 
 const BASIC = ["sh", "bash", "env", "cat", "echo", "printf", "mkdir", "rm", "cp", "mv", "chmod", "ls", "sed",
   "grep", "head", "tail", "tr", "cut", "sort", "uniq", "wc", "dirname", "basename", "mktemp", "date",
@@ -637,8 +637,8 @@ const WRAPPERS = [
  * `client` makes the scenario's HTTP client; `identityHeader` is the header
  * a signed-in person's email comes in (X-Forwarded-Email). `customers` are the
  * test customers a suite records with ({ name, steps, setup, cleanup });
- * `network` is the transport record mode records through, the network unless a
- * suite's tests of recording say otherwise.
+ * `network` is the transport record mode records through, unless a suite's tests of
+ * recording say otherwise the global fetch as it is when the first scenario starts.
  */
 export function register(api, { runner = "cucumber", client, identityHeader = "x-forwarded-email", customers = [], network } = {}) {
   const quick = runner === "quickpickle";
@@ -646,10 +646,12 @@ export function register(api, { runner = "cucumber", client, identityHeader = "x
   const byName = Object.fromEntries(customers.map((c) => [c.name, c]));
   let found = null;
   let support = null;
+  let recordedThrough = network;
   const session = async () => {
     if (found === null) {
       found = await settings(root);
       startSession(found);
+      recordedThrough ??= liveNetwork();
       const warning = standInOnly(found, network === undefined);
       if (warning) console.error(warning);
     }
@@ -667,7 +669,7 @@ export function register(api, { runner = "cucumber", client, identityHeader = "x
     if (!scenario) return undefined;
     if (!selected(scenario.scenario)) return "skipped";
     const t = await transports();
-    const tape = new Tape(t, harness, scenario.scenario, scenario.tags, textHash(scenario.steps), { network, customers: byName, steps: (support ??= supportHash(root)) });
+    const tape = new Tape(t, harness, scenario.scenario, scenario.tags, textHash(scenario.steps), { network: recordedThrough, customers: byName, steps: (support ??= supportHash(root)) });
     tape.begin();
     world.pubtest.tape = tape;
     return undefined;
