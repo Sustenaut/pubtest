@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubtest 0.6.0 is released as v0.6.0 from commit c5b7a57d0bf2c3d5138f673e5339a018181bece5.",
+      "content": "pubtest 0.6.1 is released as v0.6.1 from commit b054ae83a328df514e535b996a90d77223c076af.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubtest",
-            "0.6.0",
+            "0.6.1",
             "",
             "",
-            "v0.6.0",
-            "c5b7a57d0bf2c3d5138f673e5339a018181bece5"
+            "v0.6.1",
+            "b054ae83a328df514e535b996a90d77223c076af"
           ]
         ]
       },
-      "scope": "the published release v0.6.0 of pubtest",
+      "scope": "the published release v0.6.1 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "c5b7a57d0bf2c3d5138f673e5339a018181bece5"
+          "revision": "b054ae83a328df514e535b996a90d77223c076af"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubtest 0.6.0 was released on 2026-12-01 from commit c5b7a57d0bf2c3d5138f673e5339a018181bece5 with these changes.",
+      "content": "pubtest 0.6.1 was released on 2026-12-01 from commit b054ae83a328df514e535b996a90d77223c076af with these changes.",
       "data": {
         "columns": [
           {
@@ -57,23 +57,19 @@
         ],
         "rows": [
           [
-            "changed",
-            "The record/replay harness needs integrations 0.20.0 or later (PyPI's pubint), and says so at the session's start. With it, Given \"NAME\" is not installed takes NAME alone off PATH and fails a Caller's run of it; a scenario may make calls itself and through programs it runs (the same call by both is refused); and its processes count faults and answered calls together, so a cassette recorded with one process's calls while several made the same is recorded again"
-          ],
-          [
-            "added",
-            "The record/replay harness records and replays the programs a suite runs, with integrations 0.20.0: integrations-shim is linked, in a directory of the scenario's own first on PATH, under each program the plugins of the repository's integrations.json declare, and the scenario's processes share its cassette through INTEGRATIONS_SHARED (mode 700, one per scenario, removed when it ends). Recording, gh and git are given the recorder app's token, an empty GH_CONFIG_DIR and a git credential helper for https://github.com, and nothing of this machine's; record-branch gives a recording no GH_TOKEN or GITHUB_TOKEN. Steps: Given \"NAME\" does not finish in time; exits N on \"ARGV\", saying:; exits N on \"ARGV\" once, then as recorded; the GitHub organisation \"O\". Proven in an integrations 0.20.0 checkout, under pytest-bdd and cucumber-js"
+            "fixed",
+            "pubtest record-branch finds a Python suite by integrations' PyPI name, pubint, in tests/requirements.lock; the old name, integrations, no longer counts"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.6.0 of pubtest",
+      "scope": "the published release v0.6.1 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "c5b7a57d0bf2c3d5138f673e5339a018181bece5"
+          "revision": "b054ae83a328df514e535b996a90d77223c076af"
         }
       ]
     }
