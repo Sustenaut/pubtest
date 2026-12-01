@@ -153,6 +153,7 @@ Feature: Recording a branch, from any checkout of its repository
         | given                                                         | flags                     |
         | the environment sets "X" to "x"                               | --env ../elsewhere.env |
         | the environment sets "PUBTEST_ENV" to "../elsewhere.env"   |                           |
+        | the environment sets "Y" to "y" | --env ~/checkouts/elsewhere.env |
         | the environment names the token "canary-7f3e"                 |                           |
 
   Rule: The data repository
@@ -434,8 +435,56 @@ Feature: Recording a branch, from any checkout of its repository
     Scenario: A branch origin does not have
       When I run "pubtest record-branch no/such"
       Then the exit code is 1
-      And stderr mentions "can't fetch no/such of Sustenaut/thing"
+      And stderr mentions "Sustenaut/thing has no branch no/such"
       And the checkout is as it was
+
+    Scenario: An origin that can't be reached
+      Given origin can't be reached
+      When I run "pubtest record-branch feat/x"
+      Then the exit code is 1
+      And stderr mentions "can't list the branches of Sustenaut/thing"
+      And the suite was not run
+
+    Scenario Outline: A .env that is in neither the home directory nor the checkout
+      Given a .env outside the home directory, at "<at>", with the token "canary-7f3e"
+      And "../linked.env" is a link to "<at>"
+      When I run "pubtest record-branch feat/x --env <env>"
+      Then the exit code is 1
+      And stderr mentions "is in neither your home directory nor"
+      And "npm" was not run
+      And the suite was not run
+      And no secret appears in what it produced
+
+      Examples:
+        | at                            | env                           |
+        | ../../../outside.env          | ../../../outside.env          |
+        | ../../../outside.env          | ../linked.env                 |
+        | ../../../scratch-2/.env       | ../../../scratch-2/.env       |
+
+    Scenario Outline: A PUBTEST_ENV or a .env that leads out of both
+      Given the checkout has no .env
+      And a .env outside the home directory, at "../../../outside.env", with the token "canary-7f3e"
+      And <given>
+      When I run "pubtest record-branch feat/x"
+      Then the exit code is 1
+      And stderr mentions "is in neither your home directory nor"
+      And the suite was not run
+
+      Examples:
+        | given                                                          |
+        | the environment sets "PUBTEST_ENV" to "../../../outside.env"   |
+        | ".env" is a link to "../../../outside.env"                     |
+
+    Scenario: A directory is no .env
+      When I run "pubtest record-branch feat/x --env .."
+      Then the exit code is 1
+      And stderr mentions "there is no file"
+
+    Scenario: The checkout's own .env, wherever the home directory is
+      Given the home directory is elsewhere
+      When I run "pubtest record-branch feat/x"
+      Then it succeeds
+      And the suite ran "node_modules/.bin/pubtest record --all" in a worktree of "feat/x", with the token "canary-7f3e"
 
     Scenario: Outside a repository
       Given it is run outside any repository
@@ -472,9 +521,21 @@ Feature: Recording a branch, from any checkout of its repository
         | 'a b'                             | BRANCH is not a branch's name |
         | a:b                               | BRANCH is not a branch's name |
         | a@{1}                             | BRANCH is not a branch's name |
+        | /a                                | BRANCH is not a branch's name |
+        | a//b                              | BRANCH is not a branch's name |
+        | a/-b                              | BRANCH is not a branch's name |
+        | a/.b                              | BRANCH is not a branch's name |
+        | a.lock/b                          | BRANCH is not a branch's name |
+        | a.                                | BRANCH is not a branch's name |
+        | 'a;b'                             | BRANCH is not a branch's name |
+        | 'a$b'                             | BRANCH is not a branch's name |
+        | a~1                               | BRANCH is not a branch's name |
+        | +a                                | BRANCH is not a branch's name |
         | a/                                | BRANCH is not a branch's name |
         | a.lock                            | BRANCH is not a branch's name |
         | feat/x --scenario=--all           | --scenario takes             |
+        | feat/x --scenario=-h              | --scenario takes             |
+        | feat/x --scenario ' --all'        | --scenario takes             |
         | feat/x --scenario ''              | --scenario takes             |
         | feat/x --yes                      | unrecognized arguments: --yes |
         | --push-only --env x               | --push-only records nothing  |

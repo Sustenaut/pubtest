@@ -38,13 +38,16 @@ from .cli import HARNESS, create_data_repo
 from .leaks import Deny, scan
 
 PROG = "pubtest record-branch"
-TOKEN = "BWS_ACCESS_TOKEN"
+BITWARDEN_VARIABLE = "BWS_ACCESS_TOKEN"
 ENV = "PUBTEST_ENV"
 # The line of a .env pubsec reads, read as pubsec does.
-TOKEN_LINE = re.compile(rf"(export\s+)?{TOKEN}\s*=\s*(?P<value>.*)")
+BITWARDEN_LINE = re.compile(rf"(export\s+)?{BITWARDEN_VARIABLE}\s*=\s*(?P<value>.*)")
 GITHUB = re.compile(r"(?:https://(?:[^@/]+@)?github\.com/|(?:ssh://)?git@github\.com[:/])"
                     r"(?P<owner>[A-Za-z0-9][A-Za-z0-9-]*)/(?P<repo>[A-Za-z0-9_][A-Za-z0-9._-]*?)(?:\.git)?/?")
-BRANCH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/+#@=-]*")
+# A branch's name: git check-ref-format's rules, narrowed to characters that are
+# nothing else anywhere, each part between slashes starting with a word's.
+BRANCH = re.compile(r"[A-Za-z0-9_@][A-Za-z0-9._@+-]*(?:/[A-Za-z0-9_@][A-Za-z0-9._@+-]*)*")
+SCENARIO = re.compile(r"[^\s-][^\x00-\x1f\x7f]*")
 VENV_TARGET = re.compile(r"^venv\s*:(?!=)", re.M)
 # Variables that would point git at another repository than the directory's.
 GIT_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
@@ -76,7 +79,7 @@ def _environment() -> dict[str, str]:
     """What the programs it runs get: this environment without a harness's
     variables, without the Bitwarden token, which only ./with-secrets gets, and
     without the Python this command runs in (uvx's environment, PYTHONPATH)."""
-    env = {k: v for k, v in os.environ.items() if k not in (*HARNESS, *GIT_VARS, TOKEN, "VIRTUAL_ENV", "PYTHONPATH")}
+    env = {k: v for k, v in os.environ.items() if k not in (*HARNESS, *GIT_VARS, BITWARDEN_VARIABLE, "VIRTUAL_ENV", "PYTHONPATH")}
     if sys.prefix != sys.base_prefix:
         own = os.path.realpath(os.path.join(sys.prefix, "bin"))
         env["PATH"] = os.pathsep.join(p for p in env.get("PATH", "").split(os.pathsep)
@@ -84,9 +87,8 @@ def _environment() -> dict[str, str]:
     return env
 
 
-def _run(argv: list[str], cwd: Path | str) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(argv, cwd=cwd, env=_environment(), stdin=subprocess.DEVNULL, capture_output=True,
-                          check=False)
+def _run(argv: list[str], cwd: Path | str, reads: bytes = b"") -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(argv, cwd=cwd, env=_environment(), input=reads, capture_output=True, check=False)
 
 
 def git(cwd: Path | str, *args: str) -> str:
@@ -193,6 +195,19 @@ def locked(at: Checkout) -> Iterator[int]:
         os.close(lock)
 
 
+def on_origin(at: Checkout, branch: str) -> str:
+    """The ref of the branch of that name, as origin lists it: what a person wrote
+    is only compared with what origin has, and reaches no program."""
+    listed = _run(["git", "ls-remote", "--heads", "origin"], at.top)
+    if listed.returncode != 0:
+        raise Stop(f"can't list the branches of {at.owner}/{at.repo}: {_said(listed)}")
+    for line in os.fsdecode(listed.stdout).splitlines():
+        ref = line.partition("\t")[2]
+        if ref == f"refs/heads/{branch}":
+            return ref
+    raise Stop(f"{at.owner}/{at.repo} has no branch {branch}")
+
+
 @contextlib.contextmanager
 def worktree(at: Checkout, branch: str) -> Iterator[Path]:
     """The branch as origin has it now, in a detached worktree inside the git
@@ -201,7 +216,7 @@ def worktree(at: Checkout, branch: str) -> Iterator[Path]:
     for left in sorted(at.work.glob("record-*")):
         say(f"Removing {left}, left by a run that was stopped")
         _remove(at, left)
-    fetched = _run(["git", "fetch", "-q", "origin", f"refs/heads/{branch}"], at.top)
+    fetched = _run(["git", "fetch", "-q", "origin", on_origin(at, branch)], at.top)
     if fetched.returncode != 0:
         raise Stop(f"can't fetch {branch} of {at.owner}/{at.repo}: {_said(fetched)}")
     commit = git(at.top, "rev-parse", "FETCH_HEAD^{commit}")
@@ -236,22 +251,40 @@ def token(at: Checkout, given: str | None) -> str:
     alone, so no copy of the .env is made: --env's file, PUBTEST_ENV's, BWS_ACCESS_TOKEN,
     or the main checkout's .env."""
     named = given or os.environ.get(ENV)
-    if not named and os.environ.get(TOKEN):
-        return os.environ[TOKEN]
+    if not named and os.environ.get(BITWARDEN_VARIABLE):
+        return os.environ[BITWARDEN_VARIABLE]
     path = os.path.realpath(os.path.expanduser(named) if named else at.main / ".env")
-    if not os.path.isfile(path):
-        raise Stop(f"there is no {path}: it holds the Bitwarden token (the line {TOKEN}=...); "
-                   f"name another with --env or {ENV}, or set {TOKEN}")
-    ignored = _run(["git", "check-ignore", "-q", "--", path], os.path.dirname(path))
+    for base in (os.path.expanduser("~"), str(at.main)):
+        text = _read(path, base)
+        if text is not None:
+            break
+    else:
+        raise Stop(f"{path} is in neither your home directory nor {at.main}: the Bitwarden token is read only there")
+    for line in text.splitlines():
+        if match := BITWARDEN_LINE.match(line.strip()):
+            value = re.sub("[\"'\r]", "", match["value"]).strip()
+            if value:
+                return value
+    raise Stop(f"{path} has no line {BITWARDEN_VARIABLE}=...")
+
+
+def _read(path: str, base: str) -> str | None:
+    """The .env at `path`, which git must ignore; None when it is not inside `base`,
+    links followed."""
+    inside = os.path.realpath(base)
+    real = os.path.realpath(path)
+    if not real.startswith(inside + os.sep):
+        return None
+    if not os.path.isfile(real):
+        raise Stop(f"there is no file {real}: it holds the Bitwarden token (the line {BITWARDEN_VARIABLE}=...); "
+                   f"name another with --env or {ENV}, or set {BITWARDEN_VARIABLE}")
+    # Its name goes on standard input, never as an argument.
+    ignored = _run(["git", "check-ignore", "-z", "--stdin"], os.path.dirname(real),
+                   os.fsencode(os.path.basename(real)) + b"\0")
     if ignored.returncode == 1:
-        raise Stop(f"git does not ignore {path}: a secret there could be committed")
-    with open(path, encoding="utf-8", errors="replace") as lines:
-        for line in lines:
-            if match := TOKEN_LINE.match(line.strip()):
-                value = re.sub("[\"'\r]", "", match["value"]).strip()
-                if value:
-                    return value
-    raise Stop(f"{path} has no line {TOKEN}=...")
+        raise Stop(f"git does not ignore {real}: a secret there could be committed")
+    with open(real, encoding="utf-8", errors="replace") as file:
+        return file.read()
 
 
 # --- the data repository -------------------------------------------------------------
@@ -463,7 +496,7 @@ def record(at: Checkout, lock: int, branch: str, scenarios: list[str], env_file:
         at.cassettes.mkdir(parents=True, exist_ok=True)
         # The cassettes' directory is named outright: from the worktree, pubtest's
         # own ../<folder>-data is somewhere else. Every release honours it.
-        env = {**_environment(), TOKEN: secret, cassettes.CASSETTES: os.path.realpath(at.cassettes)}
+        env = {**_environment(), BITWARDEN_VARIABLE: secret, cassettes.CASSETTES: os.path.realpath(at.cassettes)}
         run = Run(at, lock)
         run.open_log()
         try:
@@ -584,7 +617,7 @@ def arguments(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("branch", nargs="?", metavar="BRANCH", help="a branch of origin's")
     parser.add_argument("--scenario", action="append", default=[], metavar='"FILE: TITLE"',
                         help="record this scenario only (may repeat)")
-    parser.add_argument("--env", metavar="PATH", help=f"the .env holding {TOKEN} (else {ENV}, else {TOKEN} itself, "
+    parser.add_argument("--env", metavar="PATH", help=f"the .env holding {BITWARDEN_VARIABLE} (else {ENV}, else {BITWARDEN_VARIABLE} itself, "
                         "else the main checkout's .env)")
     parser.add_argument("--push-only", action="store_true", help="record nothing: check, ask and push what is recorded")
     args = parser.parse_args(argv)
@@ -592,13 +625,25 @@ def arguments(argv: list[str]) -> argparse.Namespace:
         parser.error("--push-only records nothing: it takes no --scenario or --env")
     if args.branch is None and not args.push_only:
         parser.error("say which BRANCH to record")
-    if args.branch is not None and (not BRANCH.fullmatch(args.branch) or ".." in args.branch or "//" in args.branch
-                                    or "@{" in args.branch or args.branch.endswith(("/", ".", ".lock"))):
-        parser.error("BRANCH is not a branch's name")
-    for scenario in args.scenario:
-        if scenario.startswith("-") or not scenario.strip() or not scenario.isprintable():
-            parser.error('--scenario takes "FILE: TITLE"')
+    if args.branch is not None:
+        args.branch = branch_name(args.branch) or parser.error("BRANCH is not a branch's name")
+    args.scenario = [scenario_name(s) or parser.error('--scenario takes "FILE: TITLE"') for s in args.scenario]
     return args
+
+
+def branch_name(text: str) -> str | None:
+    """`text`, when it is a branch's name and can be nothing else: no option, range,
+    reflog, path out of refs/heads/ or lock file."""
+    found = BRANCH.fullmatch(text)
+    if found is None or ".." in text or any(part.endswith((".", ".lock")) for part in text.split("/")):
+        return None
+    return found[0]
+
+
+def scenario_name(text: str) -> str | None:
+    """`text`, when `pubtest record` can only read it as a scenario: no option."""
+    found = SCENARIO.fullmatch(text)
+    return found[0] if found else None
 
 
 def _interrupt(signum: int, _frame: object) -> None:

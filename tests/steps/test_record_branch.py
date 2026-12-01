@@ -117,6 +117,7 @@ class World:
         config = self.root / "gitconfig"
         config.write_text(f'[user]\n\tname = t\n\temail = t@example.org\n[init]\n\tdefaultBranch = main\n'
                           f'[url "{self.github}/"]\n\tinsteadOf = https://github.com/\n', encoding="utf-8")
+        monkeypatch.setenv("HOME", str(ctx.directory))
         monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
         monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
         for name in ("BWS_ACCESS_TOKEN", "PUBTEST_ENV", "INTEGRATIONS_TEST_ORG"):
@@ -263,6 +264,28 @@ def dirty(world):
     world.remember()
 
 
+@given(phrase('a .env outside the home directory, at "{path}", with the token "{text}"'))
+def env_outside(world, path, text):
+    target = world.checkout / path
+    target.parent.mkdir(exist_ok=True)
+    target.write_text(f"BWS_ACCESS_TOKEN={text}\n", encoding="utf-8")
+
+
+@given(phrase('"{path}" is a link to "{target}"'))
+def env_link(world, path, target):
+    (world.checkout / path).symlink_to((world.checkout / target).resolve())
+
+
+@given("the home directory is elsewhere")
+def home_elsewhere(world, monkeypatch):
+    monkeypatch.setenv("HOME", str(world.root))
+
+
+@given("origin can't be reached")
+def no_origin(world):
+    shutil.rmtree(world.github / "Sustenaut" / "thing.git")
+
+
 @given("it is run in a worktree of the checkout")
 def in_worktree(world, monkeypatch):
     linked = world.root / "linked"
@@ -311,7 +334,7 @@ def recorded(world, path: str, data: object) -> None:
     target.write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
 
 
-TOKEN = "ghs_" + "a1B2" * 9
+GH_SHAPE = "ghs_" + "a1B2" * 9
 KEY = "-----BEGIN RSA " + "PRIVATE " + "KEY-----\nMII\n"
 JWT = ".".join(["eyJ" + "hbGciOi" * 2, "eyJ" + "pc3MiOi" * 2, "c2ln" * 4])
 QUERY = "AB12CD34" * 5
@@ -338,9 +361,9 @@ HOLDS = {
     "a private key in base64": body(b64(KEY)),
     "a private key in base64 for URLs, unpadded": body(base64.urlsafe_b64encode((KEY + "??>>").encode()).decode()
                                                        .rstrip("=")),
-    "a GitHub token": body("x " + TOKEN),
+    "a GitHub token": body("x " + GH_SHAPE),
     "a GitHub token of the newer kind": body("github_" + "pat_" + "a1B2_" * 6),
-    "a GitHub token in JSON in base64": body(b64(json.dumps({"list": [{"token": TOKEN}]}))),
+    "a GitHub token in JSON in base64": body(b64(json.dumps({"list": [{"token": GH_SHAPE}]}))),
     "a JWT": body(JWT),
     "an Authorization header": {"current": {"headers": {"Authorization": "token abc"}}},
     "a list of Authorization headers": {"current": {"headers": {"authorization": ["⟦integrations:secret⟧", "abc"]}}},
@@ -358,7 +381,7 @@ HOLDS = {
     "a token in a URL in a page": body(f'<a href="https://example.org/?a=b&amp;token={QUERY}">'),
     "a token in a URL after a placeholder": body(f"https://example.org/?token=⟦integrations:secret⟧{QUERY}"),
     "a token in a URL in base64": body(b64(f"see https://example.org/?token={QUERY}")),
-    "what is not JSON": "first\n" + TOKEN + "\n",
+    "what is not JSON": "first\n" + GH_SHAPE + "\n",
 }
 ALLOWED = {
     "a PGP signature": body(SIGNATURE),
@@ -613,5 +636,5 @@ def private(world, path, text):
 @then("the value it found is not shown")
 def not_shown(world, result):
     said = result.stdout + result.stderr
-    for value in (TOKEN, KEY.splitlines()[0], JWT, QUERY, "rec-thing-1a2b", "github_pat_", "abcdabcd"):
+    for value in (GH_SHAPE, KEY.splitlines()[0], JWT, QUERY, "rec-thing-1a2b", "github_pat_", "abcdabcd"):
         assert value not in said, said
