@@ -47,6 +47,32 @@ def not_json(pubtest_ctx, name):
     tape(pubtest_ctx).fault(name, "malformed")
 
 
+@given(phrase('"{name}" does not finish in time'))
+def program_not_in_time(pubtest_ctx, name):
+    """NAME is a program: every run of it is stopped at its operation's timeout, which
+    the scenario's clock moves on by."""
+    tape(pubtest_ctx).program_fault(name, "timeout")
+
+
+@given(phrase('"{name}" exits {code:d} on "{argv}", saying:'))
+def program_exits(pubtest_ctx, name, code, argv, docstring):
+    """ARGV is a pattern of NAME's arguments: * is any text in one, (a|b) either, ** and
+    a last * any arguments. The docstring is what it says on stderr."""
+    tape(pubtest_ctx).program_fault(name, f"exit {code}", argv, stderr=docstring + "\n")
+
+
+@given(phrase('"{name}" exits {code:d} on "{argv}" once, then as recorded'))
+def program_exits_once(pubtest_ctx, name, code, argv):
+    tape(pubtest_ctx).program_fault(name, f"exit {code}", argv, nth="first")
+
+
+@given(phrase('the GitHub organisation "{name}"'))
+def github_organisation(pubtest_ctx, name):
+    """The code under test calls it `ctx.tape.organisations[NAME]`: NAME in replay, the
+    test org in record mode, whose name the cassette then says as NAME."""
+    tape(pubtest_ctx).organisation(name)
+
+
 @given(phrase('the cassette of "{scenario}"'))
 def cassette_of(pubtest_ctx, scenario):
     tape(pubtest_ctx).borrow(scenario)

@@ -73,7 +73,8 @@ PUBTEST = SCRIPT + """
 import shutil, signal, time
 where = Path(os.environ["INTEGRATIONS_CASSETTES"])
 seen = {{"cwd": os.getcwd(), "program": sys.argv[0], "args": args, "cassettes": str(where), "env file": Path(".env").exists(),
-        "token": os.environ.get("BWS_ACCESS_TOKEN"), "head": subprocess.run(
+        "token": os.environ.get("BWS_ACCESS_TOKEN"), "github": {{k: os.environ.get(k) for k in (
+            "GH_TOKEN", "GITHUB_TOKEN", "GITHUB_TEST_RECORDER_TOKEN")}}, "head": subprocess.run(
             ["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip(),
         "origin": subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True).stdout.strip()}}
 with open(world / "seen.jsonl", "a") as f:
@@ -587,6 +588,12 @@ def suite_ran(world, command, branch, text):
     assert run["head"] == commit and run["token"] == text and run["env file"] is False, run
     assert run["origin"].endswith("/Sustenaut/thing"), run
     assert run["cassettes"] == str(world.data / "integrations" / "cassettes"), run
+
+
+@then(phrase('the suite was given the recorder\'s token "{text}" and no other of GitHub\'s'))
+def suite_github(world, text):
+    given = world.seen()[-1]["github"]
+    assert given == {"GH_TOKEN": None, "GITHUB_TOKEN": None, "GITHUB_TEST_RECORDER_TOKEN": text}, given
 
 
 @then(phrase("the suite ran {count:d} times"))

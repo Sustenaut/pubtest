@@ -61,6 +61,7 @@ class Standins:
         self.log.touch()
         self.only = False
         self.basic = root / "basic"
+        self.shims: Path | None = None  # the harness's, which stay when only stand-ins do
 
     def add(self, name: str, out: str = "", err: str = "", code: int = 0, reads: bool = False) -> None:
         path = self.bin / name
@@ -87,7 +88,7 @@ class Standins:
             found = shutil.which(tool)
             if found and not (self.basic / tool).exists() and not (self.bin / tool).exists():
                 (self.basic / tool).symlink_to(found)
-        return f"{self.bin}{os.pathsep}{self.basic}"
+        return os.pathsep.join(str(d) for d in (self.bin, self.shims, self.basic) if d is not None)
 
     def entries(self, name: str | None = None) -> list[dict]:
         entries = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines() if line]
@@ -103,6 +104,7 @@ class Standins:
 def standins(pubtest_ctx, tmp_path) -> Standins:
     if getattr(pubtest_ctx, "standins", None) is None:
         pubtest_ctx.standins = Standins(tmp_path / "pubtest")
+        pubtest_ctx.standins.shims = getattr(getattr(pubtest_ctx, "tape", None), "shims", None)
         previous = os.environ.get("PATH", "")
         os.environ["PATH"] = pubtest_ctx.standins.path()
 
@@ -173,6 +175,14 @@ def only_standins(pubtest_ctx, tmp_path):
 
 @given(phrase('"{name}" is not installed'))
 def not_installed(pubtest_ctx, tmp_path, name):
+    """With the record/replay harness, a fault: NAME alone is gone, from PATH and for a
+    Caller. Without it, only stand-ins are installed."""
+    tape = getattr(pubtest_ctx, "tape", None)
+    if tape is not None:
+        if getattr(pubtest_ctx, "standins", None) is not None:
+            pubtest_ctx.standins.remove(name)
+        tape.not_installed(name)
+        return
     found = standins(pubtest_ctx, tmp_path)
     found.remove(name)
     found.only = True

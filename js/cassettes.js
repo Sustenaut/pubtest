@@ -17,6 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { byCodeUnit, onPath } from "./core.js";
+import { declared as declaredPrograms, GH, link, NAMES, privateDir, recorderToken, recordingEnvironment, SHARED, testOrg, without } from "./shims.js";
 
 export const RECORD = "PUBTEST_RECORD";
 export const SWITCH = "PUBTEST_CASSETTES";
@@ -115,8 +116,9 @@ export async function settings(root, env = process.env) {
 
 /** At the session's start: refuse a replay with no cassettes at all, make the directory a
  * recording needs, and set the variables every program inherits. */
-export function startSession(found) {
+export function startSession(found, t = null) {
   if (!found.active) return;
+  if (t && !t.Shared) throw new Error(`the record/replay harness needs @sustenaut/integrations 0.20.0 or later, and this is ${integrationsVersion(found.root)}`);
   if (!fs.existsSync(found.cassettes)) {
     if (found.recording && (found.dataRepo === null || fs.existsSync(found.dataRepo))) fs.mkdirSync(found.cassettes, { recursive: true });
     else throw new Error(`${NO_DATA_REPO} (there is no ${found.cassettes})`);
@@ -303,7 +305,10 @@ export class Tape {
     Object.assign(this, { requests: [], errors: [], names: {}, cassette: null, recorder: null, failed: false });
     this.work = fs.mkdtempSync(path.join(os.tmpdir(), "pubtest-cassette-"));
     this.report = path.join(this.work, "report.jsonl");
-    this.faulty = new t.Faulty({ fetch: (url, init) => this.#inner(url, init) }, [], { advance: this.clock.advance });
+    this.sharedDir = privateDir(path.join(this.work, "shared"));
+    Object.assign(this, { shims: null, organisations: {} });
+    const inner = { fetch: (url, init) => this.#inner(url, init), run: (request, timeout) => this.#runInner(request, timeout) };
+    this.faulty = new t.Faulty(inner, [], { advance: this.clock.advance, shared: new t.Shared(this.sharedDir) });
     this.savedEnv = {};
     if (!found.recording || this.borrowed !== null) this.#replayedNames();
   }
@@ -328,6 +333,39 @@ export class Tape {
     this.#set(FAULTS, JSON.stringify(this.faulty.rules.map((f) => f.rule)));
   }
 
+  /** A fault on the runs of the program name, those argv, a pattern of its arguments,
+   * matches when it is given. */
+  programFault(name, effect, { argv, nth = "*", stderr } = {}) {
+    if (!(name in this.t.PROGRAMS)) throw new Error(`no integration plugin declares a program "${name}": ${Object.keys(this.t.PROGRAMS).sort().join(", ")}`);
+    this.faulty.rules.push(new this.t.Fault({ match: "*", program: name, nth, effect, ...(argv ? { argv } : {}), ...(stderr ? { stderr } : {}) }));
+    this.#set(FAULTS, JSON.stringify(this.faulty.rules.map((f) => f.rule)));
+  }
+
+  /** No program name: not on PATH, its shim included, and every run of it through a
+   * Caller is of one not installed. */
+  notInstalled(name) {
+    if (name in this.t.PROGRAMS) this.programFault(name, "not-installed");
+    if (this.shims) fs.rmSync(path.join(this.shims, name), { force: true });
+    this.#set("PATH", without(process.env.PATH ?? "", name, this.work));
+  }
+
+  /** The GitHub organisation the code under test is to call name: itself in replay, the
+   * test org in record mode, whose name the cassette then says as name. */
+  organisation(name) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(name)) throw new Error(`"${name}" is no organisation: letters, digits and -`);
+    const other = Object.keys(this.organisations).find((n) => n !== name);
+    if (other) throw new Error(`a scenario's organisation is one, the test org: it is named ${other} already`);
+    let real = name;
+    if (this.settings.recording && this.borrowed === null) {
+      real = testOrg();
+      const given = JSON.parse(process.env[NAMES] || "{}");
+      if ((given[real] ?? name) !== name) throw new Error(`the test org is named ${given[real]} in this scenario, by its repositories`);
+      this.#set(NAMES, JSON.stringify({ ...given, [real]: name }));
+    }
+    this.organisations[name] = real;
+    return real;
+  }
+
   /** The names a test customer gave: made by its setup when recording, read back from
    * the cassette in replay. */
   async namesOf(customer) {
@@ -345,12 +383,39 @@ export class Tape {
     return this.faulty.fetch(url, init);
   };
 
+  run = async (request, timeout) => {
+    this.requests.push(request.plugin ?? null);
+    return this.faulty.run(request, timeout);
+  };
+
+  isSecret(value) {
+    return this.recorder !== null && this.recorder.isSecret(value);
+  }
+
+  // What a recording goes through: the suite's network, and the programs on this machine
+  // where that runs none.
+  #network() {
+    const given = this.network ?? this.t.LIVE;
+    return given.run ? given : { fetch: given.fetch, run: this.t.LIVE.run };
+  }
+
+  // The recorder in record mode, null in replay.
+  #recording() {
+    if (!this.settings.recording || this.borrowed !== null) return null;
+    this.recorder ??= new this.t.Recorder(this.#network(), path.join(this.work, "child.json"), { scenario: this.scenario.id, consumer: this.consumer, clock: this.clock.now, shared: new this.t.Shared(this.sharedDir) });
+    return this.recorder;
+  }
+
   async #inner(url, init) {
-    if (this.settings.recording && this.borrowed === null) {
-      this.recorder ??= new this.t.Recorder(this.network ?? this.t.LIVE, null, { scenario: this.scenario.id, consumer: consumer(this.settings.root), clock: this.clock.now });
-      return this.recorder.fetch(url, init);
+    return (this.#recording() ?? this.#loaded()).fetch(url, init);
+  }
+
+  async #runInner(request, timeout) {
+    const recorder = this.#recording();
+    if (recorder === null && request.local) { // run for real, whether the scenario has a cassette or not
+      return new this.t.Cassette({ format: this.t.FORMAT, scenario: this.scenario.id, current: { calls: [] } }, { mode: "replay" }).run(request, timeout);
     }
-    return this.#loaded().fetch(url, init);
+    return (recorder ?? this.#loaded()).run(request, timeout);
   }
 
   #loaded() {
@@ -362,19 +427,24 @@ export class Tape {
         this.errors.push(message);
         throw new this.t.NoSnapshot(message);
       }
-      const cassette = new this.t.Cassette(source, { mode: "replay" });
-      const answer = cassette.fetch;
-      cassette.fetch = async (url, init) => {
-        try {
-          return await answer(url, init);
-        } catch (err) {
-          if (err instanceof this.t.NoSnapshot) this.errors.push(err.message); // kept, so code that swallows it still fails
-          throw err;
-        }
-      };
+      const cassette = new this.t.Cassette(source, { mode: "replay", shared: new this.t.Shared(this.sharedDir) });
+      cassette.fetch = this.#kept(cassette.fetch);
+      cassette.run = this.#kept(cassette.run);
       this.cassette = cassette;
     }
     return this.cassette;
+  }
+
+  // answer, a call it has no recording of kept, so code that swallows it still fails.
+  #kept(answer) {
+    return async (...args) => {
+      try {
+        return await answer(...args);
+      } catch (err) {
+        if (err instanceof this.t.NoSnapshot) this.errors.push(err.message);
+        throw err;
+      }
+    };
   }
 
   #replayedNames() {
@@ -386,7 +456,7 @@ export class Tape {
     }
   }
 
-  begin() {
+  async begin() {
     const transport = this.t.use(this);
     const clock = this.t.useClock({ clock: this.clock.now, sleep: this.clock.sleep, random: this.clock.random });
     this.restore = () => {
@@ -402,7 +472,26 @@ export class Tape {
     env.PYTHONPATH = [CHILD, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter);
     env.NODE_OPTIONS = [process.env.NODE_OPTIONS, `--import=${pathToFileURL(path.join(CHILD, "report.mjs")).href}`].filter(Boolean).join(" ");
     this.#set(FAULTS, undefined); // none of the faults a program running this suite was given
+    env[SHARED] = this.sharedDir;
     for (const [k, v] of Object.entries(env)) this.#set(k, v);
+    await this.#beginPrograms();
+  }
+
+  // The shims of the programs the repository declares, first on PATH, and what gh and git
+  // are given.
+  async #beginPrograms() {
+    if (this.settings.recording && this.borrowed === null) this.consumer = consumer(this.settings.root); // by git, not its shim
+    const names = declaredPrograms(this.settings.root, this.t.PROGRAMS);
+    if (!names.length) return;
+    if (names.includes("gh") || names.includes("git")) {
+      for (const [k, v] of Object.entries(GH)) this.#set(k, v);
+      if (this.settings.recording && this.borrowed === null) {
+        const token = await recorderToken(this.#network());
+        for (const [k, v] of Object.entries(recordingEnvironment(this.work, token, process.env))) this.#set(k, v);
+      }
+    }
+    this.shims = link(this.work, names);
+    this.#set("PATH", [this.shims, process.env.PATH ?? ""].join(path.delimiter));
   }
 
   // Set the variable (undefined: unset it) until the scenario ends.
@@ -434,7 +523,7 @@ export class Tape {
       } else problems.push(...this.#check());
       if (process.env[PLAN]) this.#plan(problems);
     } finally {
-      const restore = own ? this.t.use(this.network ?? this.t.LIVE) : null;
+      const restore = own ? this.t.use(this.#network()) : null;
       try {
         if (close) {
           try {
@@ -482,7 +571,7 @@ export class Tape {
     const left = cassette.calls.flatMap((c, i) => (used.has(i) ? [] : [c]));
     if (left.length) {
       problems.push([`${left.length} recorded call${left.length !== 1 ? "s" : ""} in ${this.scenario.id} never made:`,
-        ...left.map((c) => `  ${c.plugin ?? "*"} ${c.operation ?? "*"} ${c.request.method.toUpperCase()} ${c.request.url}`),
+        ...left.map((c) => `  ${cassette.describe(c)}`),
         `record it: pubtest record "${this.scenario.id}"`].join("\n"));
     }
     return problems;
@@ -491,7 +580,7 @@ export class Tape {
   #stamp(current) {
     current.recorded ??= {};
     current.recorded.integrations = integrationsVersion(this.settings.root);
-    current.recorded.consumer ||= consumer(this.settings.root);
+    current.recorded.consumer ||= this.consumer;
     current.recorded.pubtest = { scenario: this.text, steps: this.stepsHash, names: this.names };
     return current;
   }
@@ -499,11 +588,14 @@ export class Tape {
   #save() {
     const own = this.recorder?.calls ?? [];
     const childFile = path.join(this.work, "child.json");
-    const child = fs.existsSync(childFile) ? JSON.parse(fs.readFileSync(childFile, "utf8")) : null;
-    if (own.length && child) return [`${this.scenario.id} made calls itself and through a program it ran: a cassette holds one process's calls, so record them in separate scenarios`];
+    const read = () => (fs.existsSync(childFile) ? JSON.parse(fs.readFileSync(childFile, "utf8")) : null);
     let current;
     try {
-      current = own.length ? this.recorder.recording() : child?.current;
+      const before = read()?.current?.calls?.length ?? 0;
+      if (own.length) this.recorder.save(); // after the calls of the programs it ran, if any made some
+      current = read()?.current;
+      const same = own.length ? madeTwice(current.calls, before) : null;
+      if (same) return [`${this.scenario.id} made a call itself that a program it ran made too, ${same}: a cassette holds the programs' calls first, so record them in separate scenarios`];
     } catch (err) {
       return [err.message];
     }
@@ -534,6 +626,15 @@ export class Tape {
     }
     fs.appendFileSync(process.env[PLAN], `${JSON.stringify({ scenario: this.scenario.id, changed: reason })}\n`);
   }
+}
+
+// A call of the scenario's own, after the first before, whose request one of those makes
+// too: which of the two a replay meets first is not recorded.
+function madeTwice(calls, before) {
+  const asked = (c) => JSON.stringify([c.plugin, c.operation, c.request]);
+  const programs = new Set(calls.slice(0, before).map(asked));
+  const same = calls.slice(before).find((c) => programs.has(asked(c)));
+  return same ? `${same.plugin} ${same.operation}` : null;
 }
 
 // --- the scenario, as each runner tells it ----------------------------------------

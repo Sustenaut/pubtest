@@ -4,6 +4,7 @@ committed."""
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 
 from pytest_bdd import given, then
@@ -15,8 +16,12 @@ GIT_ENV = {"GIT_AUTHOR_NAME": "pubtest", "GIT_AUTHOR_EMAIL": "pubtest@example.or
 
 
 def git(pubtest_ctx, *args: str, cwd: str | os.PathLike[str] | None = None) -> str:
-    done = subprocess.run(["git", *args], cwd=cwd or pubtest_ctx.directory or os.getcwd(), capture_output=True,
-                          text=True, env={**os.environ, **GIT_ENV}, check=False)
+    # Never the harness's shim: these runs are the scenario's own, no call of the code under test.
+    shims = getattr(getattr(pubtest_ctx, "tape", None), "shims", None)
+    path = os.pathsep.join(p for p in os.environ.get("PATH", "").split(os.pathsep) if p != str(shims))
+    found = shutil.which("git", path=path) or "git"
+    done = subprocess.run([found, *args], cwd=cwd or pubtest_ctx.directory or os.getcwd(), capture_output=True,
+                          text=True, env={**os.environ, **GIT_ENV, "PATH": path}, check=False)
     assert done.returncode == 0, f"git {' '.join(args)}: {done.stderr}"
     return done.stdout.strip()
 

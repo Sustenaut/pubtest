@@ -5,6 +5,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shutil
+import subprocess
 import sys
 import urllib.request
 from pathlib import Path
@@ -14,6 +17,7 @@ import pytest
 from pytest_bdd import parsers, then, when
 
 import pubtest.http
+from pubtest import shims
 from pubtest.steps import phrase
 
 os.environ.setdefault("GREET_BIN_DIR", str(Path(__file__).parent / "bin"))
@@ -217,3 +221,95 @@ def suite_refused(inner, text):
 def fault_without_harness(ctx, name):
     from pubtest.steps.integrations import cant_be_reached  # noqa: PLC0415
     ctx.attempt(lambda: cant_be_reached(ctx, name))
+
+
+@when(parsers.re(r"I use the step (?P<step>.+) without the harness"))
+def step_without_harness(ctx, step):
+    from pubtest.steps import integrations as steps  # noqa: PLC0415
+    ctx.attempt({
+        '"gh" does not finish in time': lambda: steps.program_not_in_time(ctx, "gh"),
+        '"gh" exits 1 on "a *", saying:': lambda: steps.program_exits(ctx, "gh", 1, "a *", "no"),
+        '"gh" exits 1 on "a *" once, then as recorded': lambda: steps.program_exits_once(ctx, "gh", 1, "a *"),
+        'the GitHub organisation "o"': lambda: steps.github_organisation(ctx, "o"),
+    }[step])
+
+
+@when(parsers.re(r"I list the declared programs of (?P<given>.+)"))
+def list_declared(ctx, given):
+    programs = {name: (plugin, {}) for name, plugin in re.findall(r'(\w+) by "([^"]+)"', given)}
+    ctx.attempt(lambda: shims.declared(ctx.directory, programs))
+
+
+@when("I make the directories of two scenarios with the umask 0")
+def private_directories(ctx, tmp_path):
+    def make():
+        before = os.umask(0)
+        try:
+            made = [shims.private(tmp_path / name) for name in ("a", "b")]
+        finally:
+            os.umask(before)
+        return {"modes": [oct(d.stat().st_mode)[-3:] for d in made], "apart": made[0] != made[1]}
+    ctx.attempt(make)
+
+
+@when(parsers.parse('I link the shims of "{one}" and "{two}"'))
+def link_shims(ctx, tmp_path, one, two):
+    def linked():
+        found = sorted(shims.link(tmp_path, [one, two]).iterdir())
+        return {"names": [f.name for f in found], "each is": sorted({f.resolve().name for f in found}),
+                "can be run": all(os.access(f, os.X_OK) for f in found)}
+    ctx.attempt(linked)
+
+
+@when(parsers.parse('I take "{name}" off the path of "{one}" and "{two}"'))
+def off_path(ctx, tmp_path, name, one, two):
+    def take():
+        path = shims.without(os.pathsep.join(str(ctx.directory / d) for d in (one, two)), name, tmp_path)
+        found = {n: shutil.which(n, path=path) for n in (name, "other", "third")}
+        third = found["third"] and str(Path(found["third"]).relative_to(ctx.directory))
+        return {name: found[name], "other": found["other"] and Path(found["other"]).name, "third": third}
+    ctx.attempt(take)
+
+
+def recorded_environment(tmp_path, token):
+    given = shims.recording_environment(tmp_path, token, dict(os.environ))
+    env = {k: v for k, v in {**os.environ, **given}.items() if v is not None}
+    return {**env, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+
+@when(parsers.parse('I make a recording\'s environment with the token "{token}"'))
+def recording_environment(ctx, tmp_path, token):
+    def made():
+        env = recorded_environment(tmp_path, token)
+        names = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN")
+        return {**{n: env.get(n, "unset") for n in names}, "GH_CONFIG_DIR holds": len(os.listdir(env["GH_CONFIG_DIR"]))}
+    ctx.attempt(made)
+
+
+@when("I make a recording's environment with no token")
+def recording_environment_no_token(ctx, tmp_path):
+    ctx.attempt(lambda: {"GH_TOKEN": recorded_environment(tmp_path, None).get("GH_TOKEN", "unset")})
+
+
+def asked_git(ctx, tmp_path, *args, reads=""):
+    return subprocess.run(["git", *args], cwd=ctx.directory, env=recorded_environment(tmp_path, "ghs_recorder"),
+                          input=reads, capture_output=True, text=True, check=False)
+
+
+@when(parsers.parse('git asks a recording\'s environment for the password of "{url}"'))
+def git_password(ctx, tmp_path, url):
+    def asked():
+        done = asked_git(ctx, tmp_path, "credential", "fill", reads=f"url={url}\n\n")
+        found = re.search(r"^password=(.*)$", done.stdout, re.M)
+        return found[1] if found else "none"
+    ctx.attempt(asked)
+
+
+@when(parsers.parse('git lists the remote "{url}" in a recording\'s environment'))
+def git_remote(ctx, tmp_path, url):
+    ctx.attempt(lambda: asked_git(ctx, tmp_path, "ls-remote", url).stderr)
+
+
+@when(parsers.parse('git asks a recording\'s environment for its "{key}"'))
+def git_config(ctx, tmp_path, key):
+    ctx.attempt(lambda: asked_git(ctx, tmp_path, "config", key).stdout.strip())

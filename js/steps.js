@@ -5,7 +5,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { binVar, Context, deepEqual, dig, filesIn, includes, isEmpty, matches, repository, Result, same, show, split, yamlDocuments } from "./core.js";
+import { binVar, Context, deepEqual, dig, filesIn, includes, isEmpty, matches, onPath, repository, Result, same, show, split, yamlDocuments } from "./core.js";
 import { NEVER, Tape, fromPickle, fromQuickpickle, liveNetwork, matchesName, selected, settings, standInOnly, startSession, supportHash, textHash, transports } from "./cassettes.js";
 
 const BASIC = ["sh", "bash", "env", "cat", "echo", "printf", "mkdir", "rm", "cp", "mv", "chmod", "ls", "sed",
@@ -128,6 +128,7 @@ process.stdout.write(answer.stdout ?? ""); process.stderr.write(answer.stderr ??
     fs.rmSync(path.join(this.bin, name), { force: true });
   }
   path() {
+    const shims = this.shims ? [this.shims] : []; // the harness's, which stay when only stand-ins do
     if (!this.only) return `${this.bin}${path.delimiter}${this.base}`;
     fs.mkdirSync(this.basic, { recursive: true });
     for (const tool of BASIC) {
@@ -135,7 +136,7 @@ process.stdout.write(answer.stdout ?? ""); process.stderr.write(answer.stderr ??
       const link = path.join(this.basic, tool);
       if (found && !fs.existsSync(link) && !fs.existsSync(path.join(this.bin, tool))) fs.symlinkSync(found, link);
     }
-    return `${this.bin}${path.delimiter}${this.basic}`;
+    return [this.bin, ...shims, this.basic].join(path.delimiter);
   }
   entries(name) {
     return fs.readFileSync(this.log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
@@ -164,6 +165,7 @@ function scenarioTemp(ctx) {
 function standins(ctx) {
   if (!ctx.standins) {
     ctx.standins = new Standins(path.join(scenarioTemp(ctx), "pubtest"));
+    ctx.standins.shims = ctx.tape?.shims ?? null;
     setEnv(ctx, "PATH", ctx.standins.path());
   }
   return ctx.standins;
@@ -267,13 +269,15 @@ export function produced(ctx) {
 }
 
 function git(ctx, ...args) {
-  return gitIn(ctx.directory ?? process.cwd(), ...args);
+  return gitIn(ctx, ctx.directory ?? process.cwd(), ...args);
 }
 
-function gitIn(cwd, ...args) {
-  const done = spawnSync("git", args, {
+function gitIn(ctx, cwd, ...args) {
+  // Never the harness's shim: these runs are the scenario's own, no call of the code under test.
+  const PATH = (process.env.PATH ?? "").split(path.delimiter).filter((d) => d !== ctx.tape?.shims).join(path.delimiter);
+  const done = spawnSync(onPath("git", { PATH }) ?? "git", args, {
     cwd, encoding: "utf8",
-    env: { ...process.env, GIT_AUTHOR_NAME: "pubtest", GIT_AUTHOR_EMAIL: "pubtest@example.org",
+    env: { ...process.env, PATH, GIT_AUTHOR_NAME: "pubtest", GIT_AUTHOR_EMAIL: "pubtest@example.org",
       GIT_COMMITTER_NAME: "pubtest", GIT_COMMITTER_EMAIL: "pubtest@example.org" },
   });
   check(done.status === 0, () => `git ${args.join(" ")}: ${done.stderr}`);
@@ -476,7 +480,20 @@ export const STEPS = [
   }],
   ["Given", "a stand-in {string} that reads its input", (ctx, n) => { standins(ctx).addReader(n); refreshPath(ctx); }],
   ["Given", "only stand-ins are installed", (ctx) => { standins(ctx).only = true; refreshPath(ctx); }],
-  ["Given", "{string} is not installed", (ctx, n) => { const s = standins(ctx); s.remove(n); s.only = true; refreshPath(ctx); }],
+  ["Given", "{string} is not installed", (ctx, n) => {
+    // With the record/replay harness, a fault: n alone is gone, from PATH and for a Caller.
+    // Without it, only stand-ins are installed.
+    if (ctx.tape) {
+      ctx.standins?.remove(n);
+      ctx.tape.notInstalled(n);
+      if (ctx.standins) ctx.standins.base = process.env.PATH;
+      return;
+    }
+    const s = standins(ctx);
+    s.remove(n);
+    s.only = true;
+    refreshPath(ctx);
+  }],
   ["Then", "{string} was run with {string}", (ctx, n, args) => { const runs = ctx.standins?.runs(n) ?? []; check(runs.some((r) => JSON.stringify(r) === JSON.stringify(split(args))), `${n} ran with ${show(runs)}`); }],
   ["Then", "{string} was run {int} times", (ctx, n, k) => { const runs = ctx.standins?.runs(n) ?? []; check(runs.length === k, `${n} ran ${runs.length} times`); }],
   ["Then", "{string} was not run", (ctx, n) => { const runs = ctx.standins?.runs(n) ?? []; check(runs.length === 0, `${n} ran with ${show(runs)}`); }],
@@ -562,6 +579,10 @@ export const STEPS = [
   ["Given", "the {string} integration does not answer in time", (ctx, n) => tape(ctx).fault(n, `slow ${NEVER}`)],
   ["Given", "the {string} integration answers {string} with {int} and:", (ctx, n, r, s, doc) => tape(ctx).fault(n, `status ${s}`, { where: r, body: String(doc) })],
   ["Given", "the {string} integration answers with {int}, then as recorded", (ctx, n, s) => tape(ctx).fault(n, `status ${s}`, { nth: "first" })],
+  ["Given", "{string} does not finish in time", (ctx, n) => tape(ctx).programFault(n, "timeout")],
+  ["Given", "{string} exits {int} on {string}, saying:", (ctx, n, code, argv, doc) => tape(ctx).programFault(n, `exit ${code}`, { argv, stderr: `${String(doc)}\n` })],
+  ["Given", "{string} exits {int} on {string} once, then as recorded", (ctx, n, code, argv) => tape(ctx).programFault(n, `exit ${code}`, { argv, nth: "first" })],
+  ["Given", "the GitHub organisation {string}", (ctx, n) => { tape(ctx).organisation(n); }],
   ["Given", "the {string} integration answers with what is not JSON", (ctx, n) => tape(ctx).fault(n, "malformed")],
   ["Given", "the cassette of {string}", (ctx, scenario) => tape(ctx).borrow(scenario)],
   ["Then", "the Caller slept {float} seconds", (ctx, n) => { const got = tape(ctx).clock.slept; check(Math.abs(got - n) < 1e-9, `the Caller slept ${got} seconds`); }],
@@ -588,7 +609,7 @@ export const STEPS = [
     const parent = path.join(scenarioTemp(ctx), "pubtest-remotes");
     fs.mkdirSync(parent, { recursive: true });
     const remote = path.join(parent, `${n}.git`);
-    gitIn(parent, "init", "-q", "--bare", "-b", "main", remote);
+    gitIn(ctx, parent, "init", "-q", "--bare", "-b", "main", remote);
     git(ctx, "remote", "add", n, remote);
     git(ctx, "push", "-q", n, "HEAD");
   }],
@@ -650,7 +671,7 @@ export function register(api, { runner = "cucumber", client, identityHeader = "x
   const session = async () => {
     if (found === null) {
       found = await settings(root);
-      startSession(found);
+      startSession(found, await transports());
       recordedThrough ??= liveNetwork();
       const warning = standInOnly(found, network === undefined);
       if (warning) console.error(warning);
@@ -670,7 +691,7 @@ export function register(api, { runner = "cucumber", client, identityHeader = "x
     if (!selected(scenario.scenario)) return "skipped";
     const t = await transports();
     const tape = new Tape(t, harness, scenario.scenario, scenario.tags, textHash(scenario.steps), { network: recordedThrough, customers: byName, steps: (support ??= supportHash(root)) });
-    tape.begin();
+    await tape.begin();
     world.pubtest.tape = tape;
     return undefined;
   };

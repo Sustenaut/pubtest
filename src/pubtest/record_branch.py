@@ -36,6 +36,7 @@ from pathlib import Path
 from . import cassettes
 from .cli import HARNESS, create_data_repo
 from .leaks import Deny, scan
+from .shims import OTHER_TOKENS
 
 PROG = "pubtest record-branch"
 BITWARDEN_VARIABLE = "BWS_ACCESS_TOKEN"
@@ -51,6 +52,8 @@ SCENARIO = re.compile(r"[^\s-][^\x00-\x1f\x7f]*")
 VENV_TARGET = re.compile(r"^venv\s*:(?!=)", re.M)
 # Variables that would point git at another repository than the directory's.
 GIT_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
+# What gh takes this machine's own GitHub token from.
+GITHUB_TOKENS = ("GH_TOKEN", *OTHER_TOKENS)
 
 
 class Stop(Exception):
@@ -85,6 +88,14 @@ def _environment() -> dict[str, str]:
         env["PATH"] = os.pathsep.join(p for p in env.get("PATH", "").split(os.pathsep)
                                       if os.path.realpath(p) != own)
     return env
+
+
+def recording_environment(secret: str, directory: Path) -> dict[str, str]:
+    """What ./with-secrets and the recording get: the Bitwarden token, where cassettes go,
+    and the recorder app's credentials where they are set (else ./with-secrets exports
+    them), which the recording's gh and git use; never this machine's own GitHub token."""
+    env = {k: v for k, v in _environment().items() if k not in GITHUB_TOKENS}
+    return {**env, BITWARDEN_VARIABLE: secret, cassettes.CASSETTES: os.path.realpath(directory)}
 
 
 def _run(argv: list[str], cwd: Path | str, reads: bytes = b"") -> subprocess.CompletedProcess[bytes]:
@@ -496,7 +507,7 @@ def record(at: Checkout, lock: int, branch: str, scenarios: list[str], env_file:
         at.cassettes.mkdir(parents=True, exist_ok=True)
         # The cassettes' directory is named outright: from the worktree, pubtest's
         # own ../<folder>-data is somewhere else. Every release honours it.
-        env = {**_environment(), BITWARDEN_VARIABLE: secret, cassettes.CASSETTES: os.path.realpath(at.cassettes)}
+        env = recording_environment(secret, at.cassettes)
         run = Run(at, lock)
         run.open_log()
         try:

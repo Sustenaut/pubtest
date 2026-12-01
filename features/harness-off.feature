@@ -7,3 +7,14 @@ Feature: Record and replay, with integrations not installed
   Scenario: A fault step without the harness says how to turn it on
     When I put a fault on "github" without the harness
     Then it is refused, saying "the integration steps need the record/replay harness"
+
+  Scenario Outline: A step for programs without the harness says how to turn it on: <step>
+    When I use the step <step> without the harness
+    Then it is refused, saying "the integration steps need the record/replay harness"
+
+    Examples:
+      | step                                           |
+      | "gh" does not finish in time                   |
+      | "gh" exits 1 on "a *", saying:                 |
+      | "gh" exits 1 on "a *" once, then as recorded   |
+      | the GitHub organisation "o"                    |
