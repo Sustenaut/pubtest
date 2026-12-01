@@ -43,9 +43,11 @@ export async function app(request) {
 /** Define the suite's steps with `define(kind, expression, fn)`, fn called with the World as this. */
 export function suite(define) {
 
-  for (const [step, args] of [
-    ["{string} does not finish in time", ["gh"]], ["{string} exits {int} on {string}, saying:", ["gh", 1, "a *", "no"]],
-    ["{string} exits {int} on {string} once, then as recorded", ["gh", 1, "a *"]], ["the GitHub organisation {string}", ["o"]],
+  for (const { step, args } of [
+    { step: "{string} does not finish in time", args: ["gh"] },
+    { step: "{string} exits {int} on {string}, saying:", args: ["gh", 1, "a *", "no"] },
+    { step: "{string} exits {int} on {string} once, then as recorded", args: ["gh", 1, "a *"] },
+    { step: "the GitHub organisation {string}", args: ["o"] },
   ]) {
     const [, , run] = STEPS.find(([, text]) => text === step);
     const use = (world) => world.attempt(() => run(world.pubtest, ...args));
