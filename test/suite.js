@@ -50,7 +50,7 @@ export function suite(define) {
     const [, , run] = STEPS.find(([, text]) => text === step);
     const use = (world) => world.attempt(() => run(world.pubtest, ...args));
     // A step's function takes as many arguments as its expression gives.
-    const used = args.length === 1 ? function (_name) { return use(this); } : function (_name, _code, _argv) { return use(this); };
+    const used = args.length < 2 ? function (_name) { return use(this); } : function (_name, _code, _argv) { return use(this); };
     define("When", `I use the step ${step} without the harness`, used);
   }
   define("When", "I list the declared programs of gh by {string}, git by {string}, ssh by {string} and k3s by {string}", function (gh, git, ssh, k3s) {

@@ -336,7 +336,7 @@ export class Tape {
   /** A fault on the runs of the program name, those argv, a pattern of its arguments,
    * matches when it is given. */
   programFault(name, effect, { argv, nth = "*", stderr } = {}) {
-    if (!(name in this.t.PROGRAMS)) throw new Error(`no integration plugin declares a program "${name}": ${Object.keys(this.t.PROGRAMS).sort().join(", ")}`);
+    if (!(name in this.t.PROGRAMS)) throw new Error(`no integration plugin declares a program "${name}": ${Object.keys(this.t.PROGRAMS).sort(byCodeUnit).join(", ")}`);
     this.faulty.rules.push(new this.t.Fault({ match: "*", program: name, nth, effect, ...(argv ? { argv } : {}), ...(stderr ? { stderr } : {}) }));
     this.#set(FAULTS, JSON.stringify(this.faulty.rules.map((f) => f.rule)));
   }

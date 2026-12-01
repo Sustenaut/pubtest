@@ -29,7 +29,7 @@ GH = {"GH_NO_UPDATE_NOTIFIER": "1", "GH_PROMPT_DISABLED": "1", "GH_PAGER": "cat"
 OTHER_TOKENS = ("GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")
 # git asks this for github.com's password, over https alone: the token is in the
 # environment, in no file and no argument.
-HELPER = '!f() { test "$1" = get && echo username=x-access-token && echo "password=$GH_TOKEN"; }; f'
+HELPER = '!f() { test "$1" = get && printf "%s=%s\\n" username x-access-token password "$GH_TOKEN"; }; f'
 GITHUB = "https://github.com"
 GIT = (("credential.helper", ""), (f"credential.{GITHUB}.helper", HELPER))
 SCRIPT = "#!{python}\nimport sys\nfrom integrations.shim import main\nsys.exit(main())\n"

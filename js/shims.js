@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { byCodeUnit } from "./core.js";
 
 export const SHARED = "INTEGRATIONS_SHARED";
 export const NAMES = "INTEGRATIONS_NAMES";
@@ -14,7 +15,7 @@ export const GH = Object.freeze({ GH_NO_UPDATE_NOTIFIER: "1", GH_PROMPT_DISABLED
 export const OTHER_TOKENS = ["GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"];
 // git asks this for github.com's password, over https alone: the token is in the
 // environment, in no file and no argument.
-const HELPER = '!f() { test "$1" = get && echo username=x-access-token && echo "password=$GH_TOKEN"; }; f';
+const HELPER = '!f() { test "$1" = get && printf "%s=%s\\n" username x-access-token password "$GH_TOKEN"; }; f';
 const GITHUB = "https://github.com";
 const GIT = [["credential.helper", ""], [`credential.${GITHUB}.helper`, HELPER]];
 
@@ -28,7 +29,7 @@ export function declared(root, programs) {
     return [];
   }
   const used = new Set((Array.isArray(uses) ? uses : []).map((u) => u?.plugin));
-  return Object.keys(programs).filter((name) => used.has(programs[name].plugin)).sort();
+  return Object.keys(programs).filter((name) => used.has(programs[name].plugin)).sort(byCodeUnit);
 }
 
 /** integrations-shim, beside the transports.js that is loaded. */
