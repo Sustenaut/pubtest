@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "In Node, pubtest record --changed sees step code anywhere: JavaScript and TypeScript under any features/, test/ or tests/ directory, every *.steps.js, and what cucumber.json imports or requires, but nothing git ignores; a suite with such code outside its root's is recorded again once"
-}
