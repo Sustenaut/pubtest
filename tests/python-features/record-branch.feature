@@ -109,7 +109,7 @@ Feature: Recording a branch, from any checkout of its repository
     Scenario: Both suites record
       Given the branch "feat/x" has the file "tests/requirements.lock" holding:
         """
-        integrations @ https://example.org/i.whl \
+        pubint @ https://example.org/i.whl \
             --hash=sha256:0
         pubtestrules==0.4.2 \
             --hash=sha256:0
@@ -119,10 +119,20 @@ Feature: Recording a branch, from any checkout of its repository
       And the suite ran 2 times
       And the suite ran ".venv/bin/pubtest record --all" in a worktree of "feat/x", with the token "canary-7f3e"
 
+    Scenario: The old name of integrations' package is not a suite that records
+      Given the branch "feat/x" has the file "tests/requirements.lock" holding:
+        """
+        integrations==0.19.0
+        pubtestrules==0.4.2
+        """
+      When I run "pubtest record-branch feat/x"
+      Then it succeeds
+      And the suite ran 1 times
+
     Scenario: A scenario of the Node suite's is none of the Python suite's
       Given the branch "feat/x" has the file "tests/requirements.lock" holding:
         """
-        integrations @ https://example.org/i.whl
+        pubint @ https://example.org/i.whl
         pubtestrules==0.4.2
         """
       And the Python suite has none of the scenarios
@@ -137,7 +147,7 @@ Feature: Recording a branch, from any checkout of its repository
         """
       And the branch "feat/x" has the file "tests/requirements.lock" holding:
         """
-        integrations==1
+        pubint==1
         pubtestrules==1
         """
       When I run "pubtest record-branch feat/x"
