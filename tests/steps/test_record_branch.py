@@ -192,7 +192,7 @@ class World:
 WITH_SECRETS = '#!/bin/sh\ncd "$(dirname "$0")"\nexec "$@"\n'
 NODE = {"package.json": json.dumps({"devDependencies": {"@sustenaut/pubtest": "x", "@sustenaut/integrations": "x"}}),
         "package-lock.json": "{}"}
-PYTHON = {"tests/requirements.lock": "integrations @ https://example.org/i.whl \\\n    --hash=sha256:0\n"
+PYTHON = {"tests/requirements.lock": "pubint @ https://example.org/i.whl \\\n    --hash=sha256:0\n"
                                      "pubtestrules==0.4.2 \\\n    --hash=sha256:0\n"}
 SUITES = {"Node": NODE, "Python": PYTHON, "Python, with make": {**PYTHON, "Makefile": "venv: ## It\n\ttrue\n"}}
 
