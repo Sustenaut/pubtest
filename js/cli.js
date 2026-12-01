@@ -25,7 +25,10 @@ const USAGE = `pubtest record [--all | --changed | SCENARIO...] [--rename OLD NE
   --changed           the scenarios whose cassette is out of date
   SCENARIO            "FILE.feature: TITLE[ #ROW]"
   --rename OLD NEW    move OLD's cassette to NEW
-  --create-data-repo  create the data repository with gh`;
+  --create-data-repo  create the data repository with gh
+
+pubtest record-branch BRANCH (record a branch, check, ask, push) is in the Python package,
+to run before the repository is installed: uvx --from pubtestrules pubtest record-branch BRANCH`;
 
 function fail(message, code = 2) {
   console.error(`pubtest record: ${message}`);
@@ -237,6 +240,7 @@ export async function main(argv = process.argv.slice(2)) {
     console.log(USAGE);
     return argv.length ? 0 : 2;
   }
+  if (argv[0] === "record-branch") return fail("record-branch is in the Python package: uvx --from pubtestrules pubtest record-branch BRANCH");
   if (argv[0] !== "record") return fail(`no command "${argv[0]}": pubtest record`);
   return record(argv.slice(1));
 }

@@ -1,0 +1,629 @@
+"""`pubtest record-branch`: record a branch's cassettes from any checkout of its
+repository, check them, ask, and push them (GRAMMAR.md, "Recording a branch").
+
+    pubtest record-branch BRANCH                       record every scenario
+    pubtest record-branch BRANCH --scenario "FILE: T"  record this one (may repeat)
+    pubtest record-branch BRANCH --env PATH            read the Bitwarden token from PATH
+    pubtest record-branch --push-only                  check, ask and push what is recorded
+
+It is in the Python package only, so it runs before the repository is installed:
+
+    uvx --from pubtestrules pubtest record-branch BRANCH
+
+The branch is fetched into a detached worktree in the checkout's git directory,
+installed there and recorded by its own pubtest; the worktree goes at the end.
+The checkout's files, index, HEAD and branches are left as they are.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import fcntl
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import cassettes
+from .cli import HARNESS, create_data_repo
+from .leaks import Deny, scan
+
+PROG = "pubtest record-branch"
+TOKEN = "BWS_ACCESS_TOKEN"
+ENV = "PUBTEST_ENV"
+# The line of a .env pubsec reads, read as pubsec does.
+TOKEN_LINE = re.compile(rf"(export\s+)?{TOKEN}\s*=\s*(?P<value>.*)")
+GITHUB = re.compile(r"(?:https://(?:[^@/]+@)?github\.com/|(?:ssh://)?git@github\.com[:/])"
+                    r"(?P<owner>[A-Za-z0-9][A-Za-z0-9-]*)/(?P<repo>[A-Za-z0-9_][A-Za-z0-9._-]*?)(?:\.git)?/?")
+BRANCH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/+#@=-]*")
+VENV_TARGET = re.compile(r"^venv\s*:(?!=)", re.M)
+# Variables that would point git at another repository than the directory's.
+GIT_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
+
+
+class Stop(Exception):
+    """What ends the run, in one line, and its exit status."""
+
+    def __init__(self, message: str, code: int = 1) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+class Interrupted(KeyboardInterrupt):
+    """SIGTERM or SIGHUP: stopped as Ctrl-C stops it, worktree and all."""
+
+    def __init__(self, signum: int) -> None:
+        super().__init__(signum)
+        self.signum = signum
+
+
+def say(text: str) -> None:
+    print(text, flush=True)
+
+
+# --- programs -------------------------------------------------------------------
+
+def _environment() -> dict[str, str]:
+    """What the programs it runs get: this environment without a harness's
+    variables, without the Bitwarden token, which only ./with-secrets gets, and
+    without the Python this command runs in (uvx's environment, PYTHONPATH)."""
+    env = {k: v for k, v in os.environ.items() if k not in (*HARNESS, *GIT_VARS, TOKEN, "VIRTUAL_ENV", "PYTHONPATH")}
+    if sys.prefix != sys.base_prefix:
+        own = os.path.realpath(os.path.join(sys.prefix, "bin"))
+        env["PATH"] = os.pathsep.join(p for p in env.get("PATH", "").split(os.pathsep)
+                                      if os.path.realpath(p) != own)
+    return env
+
+
+def _run(argv: list[str], cwd: Path | str) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(argv, cwd=cwd, env=_environment(), stdin=subprocess.DEVNULL, capture_output=True,
+                          check=False)
+
+
+def git(cwd: Path | str, *args: str) -> str:
+    done = _run(["git", *args], cwd)
+    if done.returncode != 0:
+        raise Stop(f"git {args[0]} failed in {cwd}: {_said(done)}")
+    return os.fsdecode(done.stdout).strip()
+
+
+def git_or_none(cwd: Path | str, *args: str) -> str | None:
+    done = _run(["git", *args], cwd)
+    return os.fsdecode(done.stdout).strip() if done.returncode == 0 else None
+
+
+def _said(done: subprocess.CompletedProcess[bytes]) -> str:
+    """A program's last line on stderr."""
+    lines = done.stderr.decode("utf-8", "replace").strip().splitlines()
+    return lines[-1] if lines else f"exit {done.returncode}"
+
+
+def _show(argv: list[str], cwd: Path, what: str) -> None:
+    """Run a program, its output shown."""
+    done = subprocess.run(argv, cwd=cwd, env=_environment(), stdin=subprocess.DEVNULL, check=False)
+    if done.returncode != 0:
+        raise Stop(f"{what} failed (exit {done.returncode}); nothing was recorded or pushed")
+
+
+def _need(*tools: str) -> None:
+    for tool in tools:
+        if shutil.which(tool, path=_environment().get("PATH", "")) is None:
+            raise Stop(f"{tool} is not installed, or not on PATH")
+
+
+# --- the checkout, the data repository --------------------------------------------
+
+def github_name(url: str | None) -> tuple[str, str] | None:
+    """OWNER and REPO of a github.com remote's URL."""
+    found = GITHUB.fullmatch(url or "")
+    return (found["owner"], found["repo"]) if found else None
+
+
+def _origin(repo: Path) -> tuple[str, str] | None:
+    # The configured URL, before any url.<base>.insteadOf.
+    return github_name(git_or_none(repo, "config", "--get", "remote.origin.url"))
+
+
+@dataclass
+class Checkout:
+    """The repository it runs in: any checkout of it, the main one or a worktree."""
+
+    top: Path
+    common: Path  # the git directory its worktrees share
+    main: Path    # the main checkout, which the data repository is beside
+    owner: str
+    repo: str
+
+    @property
+    def work(self) -> Path:
+        return self.common / "pubtest"
+
+    @property
+    def log(self) -> Path:
+        return self.work / "record.log"
+
+    @property
+    def data(self) -> Path:
+        return self.main.parent / f"{self.repo}-data"
+
+    @property
+    def data_name(self) -> str:
+        return f"{self.owner}/{self.repo}-data"
+
+    @property
+    def cassettes(self) -> Path:
+        return self.data / "integrations" / "cassettes"
+
+
+def checkout() -> Checkout:
+    here = os.path.realpath(os.getcwd())
+    top = git_or_none(here, "rev-parse", "--show-toplevel")
+    if not top:
+        raise Stop(f"{here} is not in a git checkout: run it in one of the repository whose branch it records")
+    common = Path(os.path.realpath(git(here, "rev-parse", "--path-format=absolute", "--git-common-dir")))
+    found = _origin(Path(top))
+    if found is None:
+        raise Stop(f"{top}'s origin is not a github.com repository")
+    main = common.parent if common.name == ".git" else common
+    return Checkout(Path(os.path.realpath(top)), common, main, *found)
+
+
+@contextlib.contextmanager
+def locked(at: Checkout) -> Iterator[int]:
+    """One run at a time in a repository: its worktrees share the data repository
+    and the log. The lock goes with the process, so a killed run leaves none."""
+    at.work.mkdir(mode=0o700, parents=True, exist_ok=True)
+    lock = os.open(at.work / "record.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Stop(f"another pubtest record-branch is running in {at.common}") from None
+        yield lock
+    finally:
+        os.close(lock)
+
+
+@contextlib.contextmanager
+def worktree(at: Checkout, branch: str) -> Iterator[Path]:
+    """The branch as origin has it now, in a detached worktree inside the git
+    directory, removed at the end whatever ends it. Any other there is what a
+    killed run left: the lock says no run is using it."""
+    for left in sorted(at.work.glob("record-*")):
+        say(f"Removing {left}, left by a run that was stopped")
+        _remove(at, left)
+    fetched = _run(["git", "fetch", "-q", "origin", f"refs/heads/{branch}"], at.top)
+    if fetched.returncode != 0:
+        raise Stop(f"can't fetch {branch} of {at.owner}/{at.repo}: {_said(fetched)}")
+    commit = git(at.top, "rev-parse", "FETCH_HEAD^{commit}")
+    tree = at.work / f"record-{commit[:12]}"
+    try:
+        # --force: past the record of a worktree whose directory is gone, and of no other.
+        git(at.top, "worktree", "add", "-q", "--force", "--detach", str(tree), commit)
+        say(f"{at.owner}/{at.repo} at {branch}: {git(tree, 'log', '-1', '--format=%h %s')}")
+        yield tree
+    finally:
+        _remove(at, tree)
+
+
+def _remove(at: Checkout, tree: Path) -> None:
+    # A second Ctrl-C must not leave half of it.
+    before = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        if tree.is_symlink() or not tree.is_dir():
+            tree.unlink(missing_ok=True)
+        elif _run(["git", "worktree", "remove", "--force", str(tree)], at.common).returncode != 0:
+            shutil.rmtree(tree, ignore_errors=True)
+        if tree.exists():
+            print(f"{PROG}: could not remove {tree}: remove it yourself", file=sys.stderr)
+    finally:
+        signal.signal(signal.SIGINT, before)
+
+
+# --- the Bitwarden token ------------------------------------------------------------
+
+def token(at: Checkout, given: str | None) -> str:
+    """The token ./with-secrets reads Bitwarden with, given to it in its environment
+    alone, so no copy of the .env is made: --env's file, PUBTEST_ENV's, BWS_ACCESS_TOKEN,
+    or the main checkout's .env."""
+    named = given or os.environ.get(ENV)
+    if not named and os.environ.get(TOKEN):
+        return os.environ[TOKEN]
+    path = os.path.realpath(os.path.expanduser(named) if named else at.main / ".env")
+    if not os.path.isfile(path):
+        raise Stop(f"there is no {path}: it holds the Bitwarden token (the line {TOKEN}=...); "
+                   f"name another with --env or {ENV}, or set {TOKEN}")
+    ignored = _run(["git", "check-ignore", "-q", "--", path], os.path.dirname(path))
+    if ignored.returncode == 1:
+        raise Stop(f"git does not ignore {path}: a secret there could be committed")
+    with open(path, encoding="utf-8", errors="replace") as lines:
+        for line in lines:
+            if match := TOKEN_LINE.match(line.strip()):
+                value = re.sub("[\"'\r]", "", match["value"]).strip()
+                if value:
+                    return value
+    raise Stop(f"{path} has no line {TOKEN}=...")
+
+
+# --- the data repository -------------------------------------------------------------
+
+def _check_data(at: Checkout) -> None:
+    if git_or_none(at.data, "rev-parse", "--show-toplevel") != os.path.realpath(at.data):
+        raise Stop(f"{at.data} is not a git repository")
+    found = _origin(at.data)
+    wanted = tuple(at.data_name.split("/"))
+    if found is None or tuple(f.lower() for f in found) != tuple(w.lower() for w in wanted):
+        raise Stop(f"{at.data} is a checkout of something other than {at.data_name}")
+
+
+def on_github(at: Checkout) -> bool:
+    """Whether the data repository is on GitHub; it must be private there."""
+    done = _run(["gh", "api", f"repos/{at.data_name}", "--jq", ".private"], at.main)
+    if done.returncode != 0:
+        if b"HTTP 404" in done.stderr:
+            return False
+        raise Stop(f"can't ask GitHub about {at.data_name}: {_said(done)}")
+    if done.stdout.strip() != b"true":
+        raise Stop(f"{at.data_name} is not private: recordings belong in a private repository")
+    return True
+
+
+def prepare_data(at: Checkout) -> None:
+    """The data repository, if there is one yet: cloned when only GitHub has it,
+    recordings never accepted set aside, and up to date."""
+    there = on_github(at)
+    if not at.data.exists():
+        if there:
+            say(f"{at.data_name} exists: cloning it")
+            done = _run(["gh", "repo", "clone", at.data_name, str(at.data), "--", "-q"], at.main)
+            if done.returncode != 0:
+                raise Stop(f"can't clone {at.data_name}: {_said(done)}")
+        return
+    _check_data(at)
+    if not there:
+        raise Stop(f"{at.data} is here, but {at.data_name} is not on GitHub: move it away, or make the repository")
+    if changed(at.data):
+        say(f"Setting aside recordings of an earlier run, so the new ones aren't compared with them\n"
+            f"  (git -C {shlex.quote(str(at.data))} stash list)")
+        git(at.data, "stash", "push", "-q", "-u", "-m", f"recordings set aside {time.strftime('%Y-%m-%dT%H:%M:%S')}")
+    _up_to_date(at)
+
+
+def _branch(repo: Path) -> str | None:
+    return git_or_none(repo, "symbolic-ref", "-q", "--short", "HEAD")
+
+
+def _default(repo: Path) -> str | None:
+    """origin's default branch: main, master or whichever."""
+    for line in (git_or_none(repo, "ls-remote", "--symref", "origin", "HEAD") or "").splitlines():
+        if found := re.fullmatch(r"ref: refs/heads/(\S+)\s+HEAD", line):
+            return found[1]
+    return None
+
+
+def _up_to_date(at: Checkout) -> None:
+    git(at.data, "fetch", "-q", "origin")
+    branch = _branch(at.data)
+    target = f"refs/remotes/origin/{branch or _default(at.data)}"
+    if git_or_none(at.data, "rev-parse", "-q", "--verify", target) is None:
+        return
+    if git_or_none(at.data, "merge-base", "--is-ancestor", "HEAD", target) is not None:
+        if branch:
+            git(at.data, "merge", "-q", "--ff-only", target)
+        else:
+            git(at.data, "checkout", "-q", "--detach", target)
+    elif git_or_none(at.data, "merge-base", "--is-ancestor", target, "HEAD") is None:
+        raise Stop(f"{at.data} and its origin have gone different ways: bring them together, then run this again")
+
+
+# --- installing and recording ----------------------------------------------------------
+
+def _json(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def suites(tree: Path) -> list[str]:
+    """The suites that record: the one pubrules.json's ci.language names, as
+    `pubtest record` runs, else each that has both pubtest and integrations."""
+    package = _json(tree / "package.json")
+    names = {name for kind in ("dependencies", "devDependencies") for name in package.get(kind) or {}}
+    node = {"@sustenaut/pubtest", "@sustenaut/integrations"} <= names and (tree / "package-lock.json").is_file()
+    lock = tree / "tests" / "requirements.lock"
+    pins = set(re.findall(r"^([A-Za-z0-9_.-]+)", lock.read_text(encoding="utf-8"), re.M)) if lock.is_file() else set()
+    python = {"pubtestrules", "integrations"} <= pins
+    config = _json(tree / "pubrules.json")
+    language = (config.get("ci") or {}).get("language")
+    found = [name for name, there in (("node", node), ("python", python)) if there]
+    if language == "python":
+        found = [f for f in found if f == "python"]
+    elif language in ("node", "javascript", "typescript", "js"):
+        found = [f for f in found if f == "node"]
+    if not found:
+        raise Stop("no suite here records: it needs pubtest and integrations, in package.json (with its lock) "
+                   "or in tests/requirements.lock")
+    return found
+
+
+def check_branch(tree: Path) -> None:
+    declared = (_json(tree / "pubrules.json").get("pubtest") or {}).get("cassettes")
+    if declared is not True:
+        raise Stop('pubrules.json does not keep cassettes in a data repository ("pubtest": {"cassettes": true})')
+    if not os.access(tree / "with-secrets", os.X_OK):
+        raise Stop("the branch has no ./with-secrets that can be run, which gives a recording its secrets")
+
+
+def install(tree: Path, suite: str) -> Path:
+    """Install a suite from the repository's own setup, in the worktree; its pubtest."""
+    if suite == "node":
+        _need("node", "npm")
+        say("== npm ci")
+        # As CI installs it: no dependency's script runs.
+        _show(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], tree, "npm ci")
+        program = tree / "node_modules" / ".bin" / "pubtest"
+    else:
+        made = any(VENV_TARGET.search(m.read_text(encoding="utf-8")) for m in [tree / "Makefile", *tree.glob("*.mk")]
+                   if m.is_file())
+        if made:
+            _need("make")
+            say("== make venv")
+            _show(["make", "venv"], tree, "make venv")
+        else:
+            _need("python3")
+            say("== .venv, from tests/requirements.lock")
+            _show(["python3", "-m", "venv", ".venv"], tree, "python3 -m venv")
+            _show([".venv/bin/pip", "install", "--quiet", "--require-hashes", "-r", "tests/requirements.lock"], tree,
+                  "pip install")
+        program = tree / ".venv" / "bin" / "pubtest"
+    if not program.exists():
+        raise Stop(f"the install left no {program.relative_to(tree)}")
+    return program.relative_to(tree)
+
+
+@dataclass
+class Run:
+    """A recording: its program, with its output shown and kept in the log."""
+
+    at: Checkout
+    lock: int
+    log: int = field(default=-1)
+
+    def open_log(self) -> None:
+        self.log = os.open(self.at.log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        os.fchmod(self.log, 0o600)
+
+    def stream(self, argv: list[str], cwd: Path, env: dict[str, str]) -> int:
+        """Run it in a process group of its own, so Ctrl-C reaches all of it once,
+        and wait for it: a stopped suite still deletes what it made. A second Ctrl-C
+        kills it."""
+        child = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, process_group=0, pass_fds=(self.lock,))
+        stopped: KeyboardInterrupt | None = None
+        since = 0.0
+        try:
+            while True:
+                try:
+                    chunk = os.read(child.stdout.fileno(), 65536)
+                    if not chunk:
+                        code = child.wait()
+                        break
+                    os.write(self.log, chunk)
+                    # A terminal that is gone must not stop the suite half-way.
+                    with contextlib.suppress(OSError):
+                        sys.stdout.buffer.write(chunk)
+                        sys.stdout.flush()
+                except KeyboardInterrupt as e:
+                    if stopped is None:
+                        stopped, since = e, time.monotonic()
+                        _signal(child, signal.SIGINT)
+                        with contextlib.suppress(OSError):
+                            say("\nStopping: waiting for the suite to clean up (Ctrl-C again kills it)")
+                    elif time.monotonic() - since > 2:
+                        _signal(child, signal.SIGKILL)
+        finally:
+            if child.poll() is None:
+                _signal(child, signal.SIGKILL)
+            child.stdout.close()
+        if stopped is not None:
+            raise stopped
+        return code if code >= 0 else 128 - code
+
+
+def _signal(child: subprocess.Popen, signum: int) -> None:
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(child.pid, signum)
+
+
+def record(at: Checkout, lock: int, branch: str, scenarios: list[str], env_file: str | None) -> None:
+    _need("git", "gh", "uv", "bws")
+    if _run(["gh", "auth", "status", "--hostname", "github.com"], at.top).returncode != 0:
+        raise Stop("gh is not signed in: run gh auth login")
+    secret = token(at, env_file)
+    with worktree(at, branch) as tree:
+        check_branch(tree)
+        found = suites(tree)
+        prepare_data(at)
+        programs = [(suite, install(tree, suite)) for suite in found]
+        if not at.data.exists():
+            made = create_data_repo(at.owner, at.repo, at.data, at.cassettes, _environment())
+            if made:
+                raise Stop(f"the data repository {at.data_name} could not be made", made)
+        at.cassettes.mkdir(parents=True, exist_ok=True)
+        # The cassettes' directory is named outright: from the worktree, pubtest's
+        # own ../<folder>-data is somewhere else. Every release honours it.
+        env = {**_environment(), TOKEN: secret, cassettes.CASSETTES: os.path.realpath(at.cassettes)}
+        run = Run(at, lock)
+        run.open_log()
+        try:
+            for suite, program in programs:
+                say(f"== Recording {suite} (the output is also in {at.log})")
+                code = run.stream(["./with-secrets", str(program), "record", *(scenarios or ["--all"])], tree, env)
+                # pytest's 5 is no scenario of its own: the ones asked for are the other suite's.
+                if code and not (code == 5 and suite == "python" and scenarios and len(programs) > 1):
+                    raise Stop(f"the recording failed (exit {code}); nothing was pushed. Its output is in {at.log}",
+                               code)
+        finally:
+            os.close(run.log)
+
+
+# --- checking and pushing ----------------------------------------------------------------
+
+def changed(data: Path) -> list[tuple[str, str]]:
+    """What is not committed: each path, and whether it is new, changed or gone."""
+    found = []
+    # Not git(): its strip would take the space a first status starts with.
+    done = _run(["git", "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"], data)
+    if done.returncode != 0:
+        raise Stop(f"git status failed in {data}: {_said(done)}")
+    for entry in os.fsdecode(done.stdout).split("\0"):
+        if entry:
+            state = entry[:2]
+            found.append((entry[3:], "new" if state in ("??", "A ") else "gone" if "D" in state else "changed"))
+    return found
+
+
+def unpushed(data: Path) -> list[str]:
+    """Commits no branch of origin's has."""
+    return (git_or_none(data, "rev-list", "HEAD", "--not", "--remotes=origin") or "").split()
+
+
+def contents(data: Path) -> Iterator[tuple[str, bytes]]:
+    """Every file a push would send: what is not committed, and what each unpushed
+    commit changed."""
+    root = os.path.realpath(data)
+    for name, state in changed(data):
+        if state == "gone":
+            continue
+        path = os.path.join(root, name)
+        if os.path.islink(path):
+            yield name, os.fsencode(os.readlink(path))
+            continue
+        if not os.path.realpath(path).startswith(root + os.sep) or not os.path.isfile(path):
+            raise Stop(f"{name} in {data} is not a file: nothing was pushed")
+        with open(path, "rb") as f:
+            yield name, f.read()
+    for commit in unpushed(data):
+        names = git(data, "diff-tree", "--root", "-m", "-r", "-z", "--no-commit-id", "--name-only",
+                    "--diff-filter=d", "--no-renames", commit)
+        for name in dict.fromkeys(n for n in names.split("\0") if n):
+            blob = _run(["git", "cat-file", "blob", f"{commit}:{name}"], data)
+            if blob.returncode != 0:
+                raise Stop(f"can't read {name} in {data}: {_said(blob)}")
+            yield name, blob.stdout
+
+
+def check(at: Checkout) -> None:
+    deny = Deny.of(at.repo)
+    leaks = list(dict.fromkeys(leak for name, data in contents(at.data) for leak in scan(name, data, deny)))
+    for leak in leaks:
+        print(leak, file=sys.stderr)
+    if leaks:
+        raise Stop(f"the recordings hold what they must not ({len(leaks)} found, above); nothing was pushed. "
+                   f"They are in {at.data}")
+
+
+def push(at: Checkout, branch: str | None) -> None:
+    if not at.data.exists():
+        raise Stop(f"there is no {at.data}: there is no recording to push")
+    _check_data(at)
+    found, ahead = changed(at.data), unpushed(at.data)
+    if not found and not ahead:
+        say(f"Nothing new to push: the recordings are what {at.data} already has")
+        return
+    say("== Checking the recordings")
+    check(at)
+    counts = ", ".join(f"{n} {state}" for state in ("new", "changed", "gone")
+                       if (n := sum(1 for _, s in found if s == state)))
+    total = sum(1 for _ in at.cassettes.rglob("*.json"))
+    say(f"{total} cassettes; {counts or 'no file'} not committed"
+        + (f"; {len(ahead)} commits not pushed" if ahead else ""))
+    say(f"== What would be pushed, from {at.data}")
+    for line in git(at.data, "status", "--short").splitlines()[:10]:
+        say(f"  {line.strip()}")
+    target = "HEAD"
+    if _branch(at.data) is None:
+        default = _default(at.data)
+        if default is None:
+            raise Stop(f"{at.data} is on no branch: check one out, then run this with --push-only")
+        target = f"HEAD:refs/heads/{default}"
+    commit = ["git", "-C", str(at.data), "commit", "-q", "-m", f"Record {at.repo} cassettes"]
+    steps = ([["git", "-C", str(at.data), "add", "-A"], commit] if found else [])
+    steps.append(["git", "-C", str(at.data), "push", "-q", "origin", target])
+    by_hand = " && ".join(shlex.join(s) for s in steps)
+    sys.stdout.write("\nPush these recordings? [y/N] ")
+    sys.stdout.flush()
+    if sys.stdin.readline().strip() not in ("y", "Y"):
+        say(f"\nNot pushed. They are in {at.data}. To push them without recording again:\n  {by_hand}")
+        return
+    for step in steps:
+        # git may ask for a passphrase: its terminal is this one's.
+        if subprocess.run(step, env=_environment(), check=False).returncode != 0:
+            raise Stop(f"git {step[3]} failed: the recordings are in {at.data}, not pushed")
+    say(f"== Pushed\n{git(at.data, 'log', '-1', '--oneline')}")
+    if branch:
+        say(f"Next: run the failed jobs of {branch}'s pull request again")
+
+
+# --- the command ---------------------------------------------------------------------------
+
+def arguments(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog=PROG, description="Record a branch's cassettes, check them, ask, and push "
+                                     "them to the repository's private data repository.")
+    parser.add_argument("branch", nargs="?", metavar="BRANCH", help="a branch of origin's")
+    parser.add_argument("--scenario", action="append", default=[], metavar='"FILE: TITLE"',
+                        help="record this scenario only (may repeat)")
+    parser.add_argument("--env", metavar="PATH", help=f"the .env holding {TOKEN} (else {ENV}, else {TOKEN} itself, "
+                        "else the main checkout's .env)")
+    parser.add_argument("--push-only", action="store_true", help="record nothing: check, ask and push what is recorded")
+    args = parser.parse_args(argv)
+    if args.push_only and (args.scenario or args.env):
+        parser.error("--push-only records nothing: it takes no --scenario or --env")
+    if args.branch is None and not args.push_only:
+        parser.error("say which BRANCH to record")
+    if args.branch is not None and (not BRANCH.fullmatch(args.branch) or ".." in args.branch or "//" in args.branch
+                                    or "@{" in args.branch or args.branch.endswith(("/", ".", ".lock"))):
+        parser.error("BRANCH is not a branch's name")
+    for scenario in args.scenario:
+        if scenario.startswith("-") or not scenario.strip() or not scenario.isprintable():
+            parser.error('--scenario takes "FILE: TITLE"')
+    return args
+
+
+def _interrupt(signum: int, _frame: object) -> None:
+    raise Interrupted(signum)
+
+
+def main(argv: list[str]) -> int:
+    args = arguments(argv)
+    for signum in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(signum, _interrupt)
+    try:
+        _need("git")
+        at = checkout()
+        with locked(at) as lock:
+            if not args.push_only:
+                record(at, lock, args.branch, args.scenario, args.env)
+            push(at, args.branch)
+    except Stop as e:
+        print(f"{PROG}: {e}", file=sys.stderr)
+        return e.code
+    except OSError as e:
+        print(f"{PROG}: {e}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt as e:
+        print(f"\n{PROG}: stopped. Any recording made is in the data repository; "
+              "run it again, or --push-only to push what there is", file=sys.stderr)
+        return 128 + getattr(e, "signum", signal.SIGINT)
+    return 0

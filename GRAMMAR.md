@@ -454,6 +454,61 @@ makes no call is never out of date. With no data repository it prints the
 `pubrules.json` (`{"kind": "content"}`) and `integrations.json` (excluding
 everything) and pushes them.
 
+**Recording a branch.** `pubtest record-branch` records a branch, checks the
+recordings, asks, and pushes them to the data repository. It is in the Python
+package only, so it runs before the repository is installed, from any checkout
+of it:
+
+```sh
+uvx --from pubtestrules pubtest record-branch BRANCH
+uvx --from pubtestrules pubtest record-branch BRANCH --scenario "FILE.feature: TITLE"   # may repeat
+uvx --from pubtestrules pubtest record-branch BRANCH --env PATH                         # where the token is
+uvx --from pubtestrules pubtest record-branch --push-only                               # record nothing
+```
+
+It runs the branch's own code with the repository's secrets: only for a branch
+whose code you trust. In order:
+
+1. git, gh (signed in), uv and bws are there (npm and node, make or python3,
+   where the branch needs them). The checkout's origin says OWNER/REPO.
+2. The Bitwarden token, as `./with-secrets` reads it: `--env`'s file,
+   `PUBTEST_ENV`'s, `BWS_ACCESS_TOKEN`, else the main checkout's `.env`, which
+   git must ignore. Only `./with-secrets` gets it, in its environment; no copy
+   of the file is made.
+3. The branch, as origin has it, in a detached worktree,
+   `<git directory>/pubtest/record-<commit>`, removed at the end whatever ends
+   the run, Ctrl-C too (which lets the suite clean up first). The checkout's
+   files, index, HEAD and branches are left as they are, and need not be clean
+   or up to date. One run at a time; what a killed run left is removed by the
+   next. The branch needs a `./with-secrets` and
+   `"pubtest": {"cassettes": true}`.
+4. The data repository, `REPO-data` beside the main checkout (REPO as origin
+   names it): cloned when GitHub has it and this machine does not. It must be
+   private. Recordings there that were never committed are set aside
+   (`git stash`), so the new ones are not compared with them, and it is brought
+   up to date. A new one is made once the branch is installed.
+5. The suites that record are installed in the worktree: `npm ci` where
+   package.json and its lock have pubtest and integrations; `make venv` (else a
+   virtual environment) where tests/requirements.lock has. pubrules.json's
+   `ci.language` chooses one, as it does for `pubtest record`.
+6. `./with-secrets <the branch's pubtest> record --all` (or the scenarios), with
+   the data repository's directory in `INTEGRATIONS_CASSETTES`, which every
+   release honours. The output is also in `<git directory>/pubtest/record.log`,
+   mode 600. A recording that fails ends the run with its exit status.
+7. Every file a push would send, in any commit not pushed, is checked: the test
+   org's name (`INTEGRATIONS_TEST_ORG`, else `SustenautTest`), a test
+   repository's (`rec-<repo>-`), private keys, GitHub tokens, JWTs,
+   Authorization values and credentials in a URL's query (`token`,
+   `access_token`, `sig`, `signature`, `jwt`, `X-Amz-*`, `X-Goog-*`), inside JSON
+   and base64 strings too. integrations' placeholders, the all-zero token and
+   PGP signatures are allowed. A finding names the file, the JSON path and the
+   kind, never the value, and nothing is pushed.
+8. `Push these recordings? [y/N]`: y commits and pushes them to the branch the
+   data repository is on (its default branch, detached); anything else keeps
+   them, and prints the commands that push them.
+
+`--push-only` does 7 and 8 alone, with what the data repository holds.
+
 ## What a suite writes itself
 
 - Givens for its own domain, in this voice: "a publication with two
