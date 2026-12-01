@@ -4,7 +4,6 @@ import type { Customer, Tape } from "./cassettes.js";
 
 export { Answer, fromFetch, fromUrl } from "./http.js";
 export type { Body, Client } from "./http.js";
-export { callerOptions } from "./cassettes.js";
 export type { Customer, Tape } from "./cassettes.js";
 
 /** What an action raised. */

@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { produced } from "../js/index.js";
-import { liveNetwork } from "../js/cassettes.js";
+import { liveNetwork, supportFiles, supportHash } from "../js/cassettes.js";
 import { STEPS } from "../js/steps.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -117,6 +117,14 @@ cucumber.Then("nothing else is checked", function () {});
   });
   define("Then", "that scenario passes", function () {
     if (this.inner.status !== 0) throw new Error(this.inner.stdout + this.inner.stderr);
+  });
+  define("When", "I list the suite's support files", function () { return this.attempt(() => supportFiles(this.pubtest.directory)); });
+  define("When", "{string} changes, and I look whether the suite's support code did", function (file) {
+    return this.attempt(() => {
+      const before = supportHash(this.pubtest.directory);
+      fs.appendFileSync(path.join(this.pubtest.directory, file), "// changed\n");
+      return supportHash(this.pubtest.directory) !== before;
+    });
   });
   // The network a recording goes through: the global fetch as a session starts, whatever
   // a step puts in globalThis after that. A step's fetch that came back to itself is stopped.

@@ -24,7 +24,6 @@ import os
 import random
 import re
 import subprocess
-import sys
 import tempfile
 import time
 import traceback
@@ -42,6 +41,7 @@ SWITCH = "PUBTEST_CASSETTES"       # 1 turns the harness on, 0 off, whatever pub
 ONLY = "PUBTEST_ONLY"              # a JSON list of scenarios: the others are not run
 PLAN = "PUBTEST_PLAN"              # a file: each scenario writes whether its cassette is stale
 REPORT = "INTEGRATIONS_CASSETTE_REPORT"  # a file: each program writes the calls it used
+FAULTS = "INTEGRATIONS_FAULTS"  # a JSON list of the scenario's faults, for the programs it runs
 RUN = "PUBTEST_RUN"
 MODE = "INTEGRATIONS_MODE"
 CASSETTE = "INTEGRATIONS_CASSETTE"
@@ -327,8 +327,8 @@ class Tape:
         self.work, self.report = work, work / "report.jsonl"
         self.faulty = self.t.Faulty(_Hold(self._inner), [], advance=self.clock.advance)
         self._saved_env: dict[str, str | None] = {}
-        self._defaults: dict[str, Any] | None = None
         self._use = None
+        self._use_clock = None
         if not found.recording or self.borrowed is not None:
             self._replayed_names()
 
@@ -347,13 +347,16 @@ class Tape:
         if hasattr(self, "clock"):
             self.clock.fake = True
             self._replayed_names()
+            self._set(CASSETTE, str(self.borrowed))
+            self._set(CASSETTES, str(self.settings.cassettes.resolve()))
 
     def fault(self, name: str, effect: str, nth: str = "*", where: str = "", body: str | None = None) -> None:
         """A fault on the calls to NAME (a plugin, or a prefix of plugins), matching
         "METHOD PATH" when `where` gives one."""
-        fault = _prefixed(self.t)({"match": f"* {where}".strip(), "nth": nth, "effect": effect,
-                                   **({"body": body} if body is not None else {})}, name)
+        fault = self.t.Fault({"match": f"{name} {where}".strip(), "nth": nth, "effect": effect,
+                              **({"body": body} if body is not None else {})})
         self.faulty.rules.append(fault)
+        self._set(FAULTS, json.dumps([f.rule for f in self.faulty.rules]))
 
     def names_of(self, customer: str) -> dict[str, str]:
         """The names a test customer gave: made by its setup when recording, read
@@ -415,7 +418,8 @@ class Tape:
     def begin(self) -> None:
         self._use = self.t.use(_Hold(self.send))
         self._use.__enter__()
-        self._patch_caller()
+        self._use_clock = self.t.use_clock(clock=self.clock.now, sleep=self.clock.sleep, random=self.clock.random)
+        self._use_clock.__enter__()
         child_cassette = self.borrowed or self.path
         env = {CASSETTE: str(child_cassette), REPORT: str(self.report)}
         if self.settings.recording and self.borrowed is None:
@@ -426,15 +430,17 @@ class Tape:
         env["PYTHONPATH"] = os.pathsep.join(p for p in (str(CHILD), os.environ.get("PYTHONPATH")) if p)
         hook = f"--import={(CHILD / 'report.mjs').as_uri()}"
         env["NODE_OPTIONS"] = " ".join(p for p in (os.environ.get("NODE_OPTIONS"), hook) if p)
+        self._set(FAULTS, None)  # none of the faults a program running this suite was given
         for key, value in env.items():
-            self._saved_env[key] = os.environ.get(key)
-            os.environ[key] = value
+            self._set(key, value)
 
-    def _patch_caller(self) -> None:
-        calls = sys.modules.get("integrations.calls") or importlib.import_module("integrations.calls")
-        defaults = calls.Caller.__init__.__kwdefaults__
-        self._defaults = dict(defaults)
-        defaults.update(clock=self.clock.now, sleep=self.clock.sleep, random=self.clock.random)
+    def _set(self, key: str, value: str | None) -> None:
+        """Set the variable (None: unset it) until the scenario ends."""
+        self._saved_env.setdefault(key, os.environ.get(key))
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
 
     def step(self, fn: Callable) -> None:
         try:
@@ -464,11 +470,10 @@ class Tape:
             if self._use is not None:
                 self._use.__exit__(None, None, None)
                 self._use = None
-            if self._defaults is not None:
-                calls = sys.modules["integrations.calls"]
-                calls.Caller.__init__.__kwdefaults__.clear()
-                calls.Caller.__init__.__kwdefaults__.update(self._defaults)
-                self._defaults = None
+            if self._use_clock is not None:
+                self._use_clock.__exit__(None, None, None)
+                self._use_clock = None
+            self._set(FAULTS, None)  # what cleans up meets none of the scenario's faults
             if own:
                 if not self.failed:
                     problems += self._save()
@@ -587,19 +592,6 @@ class Tape:
                     reason = f"integrations is {integrations_version()}, not {recorded.get('integrations')}"
         with open(os.environ[PLAN], "a", encoding="utf-8") as out:
             out.write(json.dumps({"scenario": self.scenario.id, "changed": reason}) + "\n")
-
-
-def _prefixed(t: Any) -> type:
-    class Prefixed(t.Fault):
-        """A Fault on NAME's calls: a plugin, or every plugin under a prefix."""
-
-        def __init__(self, rule: dict, name: str) -> None:
-            super().__init__(rule)
-            self.name = name
-
-        def matches(self, request: Any) -> bool:
-            return matches_name(self.name, request.plugin) and super().matches(request)
-    return Prefixed
 
 
 def _rmtree(path: Path) -> None:

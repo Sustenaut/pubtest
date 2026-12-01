@@ -57,3 +57,29 @@ Feature: What the plugin gives a suite besides the steps
     When the suite runs
     Then 1 scenario fails
     And the report shows "TOOL_BIN_DIR is not set"
+
+  Scenario: Only the scenarios PUBTEST_ONLY names run, an outline's rows each by its number
+    Given the environment sets "PUBTEST_ONLY" to "["inner.feature: first", "inner.feature: row <n> #2"]"
+    And a suite whose feature reads:
+      """
+      Feature: chosen
+        Scenario: first
+          When I run "true"
+          Then it succeeds
+
+        Scenario: second
+          When I run "true"
+          Then it succeeds
+
+        Scenario Outline: row <n>
+          When I run "echo <n>"
+          Then it prints "<n>"
+
+          Examples:
+            | n   |
+            | one |
+            | two |
+      """
+    When the suite runs
+    Then 2 scenarios pass
+    And 2 scenarios are deselected

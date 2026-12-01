@@ -23,6 +23,7 @@ export const SWITCH = "PUBTEST_CASSETTES";
 export const ONLY = "PUBTEST_ONLY";
 export const PLAN = "PUBTEST_PLAN";
 export const REPORT = "INTEGRATIONS_CASSETTE_REPORT";
+export const FAULTS = "INTEGRATIONS_FAULTS";
 export const RUN = "PUBTEST_RUN";
 export const MODE = "INTEGRATIONS_MODE";
 export const CASSETTE = "INTEGRATIONS_CASSETTE";
@@ -202,20 +203,72 @@ export function integrationsVersion(root) {
   }
 }
 
+// A directory of test code, at any depth, and a file of steps, wherever it is.
+const TEST_DIRS = new Set(["features", "test", "tests"]);
+const STEP_FILE = /(^|[.-])steps\.[cm]?[jt]s$/;
+
+/** The files of the suite's own support code: every JavaScript or TypeScript file under a
+ * features/, test/ or tests/ directory, at any depth; every *.steps.js (or -steps, or
+ * steps), wherever it is; and what cucumber.json's profiles import or require. Never
+ * node_modules, a dot directory, or what git ignores. */
+export function supportFiles(root) {
+  const given = cucumberPaths(root);
+  return sources(root).filter((file) => {
+    const parts = file.split("/");
+    const name = parts.pop();
+    return parts.some((p) => TEST_DIRS.has(p)) || STEP_FILE.test(name) || given.some((p) => p.test(file));
+  }).sort(byCodeUnit);
+}
+
+/** The repository's JavaScript and TypeScript files, relative to root: as git lists them,
+ * new ones too, so what it ignores is left out; without git, all there are. */
+function sources(root) {
+  const wanted = (f) => /\.[cm]?[jt]s$/.test(f) && !f.split("/").some((p) => p === "node_modules" || (p.startsWith(".") && p !== "..")) && fs.statSync(path.join(root, f), { throwIfNoEntry: false })?.isFile();
+  const listed = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0").filter(wanted);
+  if (listed.length) return [...new Set(listed)];
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+      if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
+      const file = dir ? `${dir}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) walk(file);
+      else if (wanted(file)) files.push(file);
+    }
+  };
+  walk("");
+  return files;
+}
+
+/** What cucumber.json's profiles import and require, as patterns over the files' paths. */
+function cucumberPaths(root) {
+  let profiles;
+  try {
+    profiles = Object.values(JSON.parse(fs.readFileSync(path.join(root, "cucumber.json"), "utf8")));
+  } catch {
+    return [];
+  }
+  return profiles.flatMap((p) => [p?.import, p?.require].flat()).filter((p) => typeof p === "string").map((p) => globPattern(path.posix.normalize(p)));
+}
+
+// A glob over paths: ** is any directories, * and ? anything in one name, {a,b} either.
+// A directory stands for all under it.
+function globPattern(glob) {
+  const body = glob.replace(/\/$/, "").replace(/\*\*\/|\*\*|\*|\?|\{[^{}]*\}|[.+^$()|[\]{}\\]/g, (m) => {
+    if (m === "**/") return "(?:.*/)?";
+    if (m === "**") return ".*";
+    if (m === "*") return "[^/]*";
+    if (m === "?") return "[^/]";
+    if (m.length > 1) return `(?:${m.slice(1, -1).split(",").map((w) => w.replace(/[.*+?^$()|[\]\\]/g, (c) => (c === "*" ? "[^/]*" : `\\${c}`))).join("|")})`;
+    return `\\${m}`;
+  });
+  return new RegExp(`^${body}(?:/.*)?$`);
+}
+
 /** Every file of the suite's own support code, hashed: Node gives no step's code, so a
  * change to any of it counts as a change to every scenario's steps. */
 export function supportHash(root) {
-  const files = [];
-  const walk = (dir) => {
-    for (const entry of fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }) : []) {
-      if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (/\.(c|m)?[jt]s$/.test(entry.name)) files.push(full);
-    }
-  };
-  for (const dir of ["features", "test", "tests"]) walk(path.join(root, dir));
-  return sha256(files.sort(byCodeUnit).map((f) => `${path.relative(root, f)}\n${fs.readFileSync(f, "utf8")}`).join("\n"));
+  const files = supportFiles(root).map((f) => path.join(root, f));
+  return sha256(files.map((f) => `${path.relative(root, f)}\n${fs.readFileSync(f, "utf8")}`).join("\n"));
 }
 
 /** The scenario's clock (milliseconds, as a Caller's), sleep (seconds) and jitter. In
@@ -264,18 +317,15 @@ export class Tape {
     if (this.clock) {
       this.clock.fake = true;
       this.#replayedNames();
+      this.#set(CASSETTE, this.borrowed);
+      this.#set(CASSETTES, fs.realpathSync(this.settings.cassettes));
     }
   }
 
   /** A fault on the calls to NAME (a plugin, or a prefix of plugins). */
   fault(name, effect, { nth = "*", where = "", body } = {}) {
-    const t = this.t;
-    class Prefixed extends t.Fault {
-      matches(request) {
-        return matchesName(name, request.plugin) && super.matches(request);
-      }
-    }
-    this.faulty.rules.push(new Prefixed({ match: `* ${where}`.trim(), nth, effect, ...(body === undefined ? {} : { body }) }));
+    this.faulty.rules.push(new this.t.Fault({ match: `${name} ${where}`.trim(), nth, effect, ...(body === undefined ? {} : { body }) }));
+    this.#set(FAULTS, JSON.stringify(this.faulty.rules.map((f) => f.rule)));
   }
 
   /** The names a test customer gave: made by its setup when recording, read back from
@@ -337,7 +387,12 @@ export class Tape {
   }
 
   begin() {
-    this.restore = this.t.use(this);
+    const transport = this.t.use(this);
+    const clock = this.t.useClock({ clock: this.clock.now, sleep: this.clock.sleep, random: this.clock.random });
+    this.restore = () => {
+      transport();
+      clock();
+    };
     let env = { [CASSETTE]: this.borrowed ?? this.path, [REPORT]: this.report };
     if (this.settings.recording && this.borrowed === null) {
       // A program records into a file of its own, which the scenario takes as its
@@ -346,10 +401,15 @@ export class Tape {
     }
     env.PYTHONPATH = [CHILD, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter);
     env.NODE_OPTIONS = [process.env.NODE_OPTIONS, `--import=${pathToFileURL(path.join(CHILD, "report.mjs")).href}`].filter(Boolean).join(" ");
-    for (const [k, v] of Object.entries(env)) {
-      this.savedEnv[k] = process.env[k];
-      process.env[k] = v;
-    }
+    this.#set(FAULTS, undefined); // none of the faults a program running this suite was given
+    for (const [k, v] of Object.entries(env)) this.#set(k, v);
+  }
+
+  // Set the variable (undefined: unset it) until the scenario ends.
+  #set(key, value) {
+    if (!(key in this.savedEnv)) this.savedEnv[key] = process.env[key];
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
   }
 
   children() {
@@ -368,6 +428,7 @@ export class Tape {
     try {
       this.restore?.();
       this.restore = null;
+      this.#set(FAULTS, undefined); // what cleans up meets none of the scenario's faults
       if (own) {
         if (!this.failed) problems.push(...this.#save());
       } else problems.push(...this.#check());
@@ -473,14 +534,6 @@ export class Tape {
     }
     fs.appendFileSync(process.env[PLAN], `${JSON.stringify({ scenario: this.scenario.id, changed: reason })}\n`);
   }
-}
-
-/** The options a suite's own Caller takes, so the scenario's clock is its clock:
- * new Caller(repo, app, { ...callerOptions(ctx) }). integrations gives no default to
- * set, so a Caller made without them waits as it always does. */
-export function callerOptions(ctx) {
-  const clock = ctx?.tape?.clock;
-  return clock ? { clock: clock.now, sleep: clock.sleep, random: clock.random } : {};
 }
 
 // --- the scenario, as each runner tells it ----------------------------------------

@@ -5,6 +5,7 @@ export const SWITCH: "PUBTEST_CASSETTES";
 export const ONLY: "PUBTEST_ONLY";
 export const PLAN: "PUBTEST_PLAN";
 export const REPORT: "INTEGRATIONS_CASSETTE_REPORT";
+export const FAULTS: "INTEGRATIONS_FAULTS";
 export const RUN: "PUBTEST_RUN";
 export const MODE: "INTEGRATIONS_MODE";
 export const CASSETTE: "INTEGRATIONS_CASSETTE";
@@ -52,6 +53,10 @@ export function startSession(found: Settings): void;
 export function liveNetwork(): { readonly fetch: typeof fetch };
 /** The warning a recording through the real network into pubrules.json's "DIR" gives, or null. */
 export function standInOnly(found: Settings, realNetwork: boolean): string | null;
+/** The files of the suite's own support code, relative to root: what supportHash() hashes. */
+export function supportFiles(root: string): string[];
+/** The suite's own support code, hashed. */
+export function supportHash(root: string): string;
 export function pathFor(scenario: Scenario, found: Settings): string;
 /** NAME is a plugin's id, or what every id it stands for starts with, before a dot. */
 export function matchesName(name: string, plugin: string | null | undefined): boolean;
@@ -94,5 +99,3 @@ export class Tape {
   fetch(url: string, init?: any): Promise<Response>;
 }
 
-/** The options a suite's own Caller takes, so the scenario's clock is its clock. */
-export function callerOptions(ctx: any): { clock?: () => number; sleep?: (seconds: number) => Promise<void>; random?: () => number };

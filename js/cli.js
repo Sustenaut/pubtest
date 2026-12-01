@@ -15,10 +15,10 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CASSETTE, CASSETTES, MODE, NO_DATA_REPO, ONLY, parse, pathFor, PLAN, RECORD, REPORT, RUN, settings, SWITCH } from "./cassettes.js";
+import { CASSETTE, CASSETTES, FAULTS, MODE, NO_DATA_REPO, ONLY, parse, pathFor, PLAN, RECORD, REPORT, RUN, settings, SWITCH } from "./cassettes.js";
 import { byCodeUnit, onPath, repository } from "./core.js";
 
-const HARNESS = [RUN, MODE, CASSETTE, CASSETTES, REPORT, ONLY, PLAN, RECORD];
+const HARNESS = [RUN, MODE, CASSETTE, CASSETTES, REPORT, FAULTS, ONLY, PLAN, RECORD];
 const USAGE = `pubtest record [--all | --changed | SCENARIO...] [--rename OLD NEW] [--create-data-repo]
 
   --all               every scenario
