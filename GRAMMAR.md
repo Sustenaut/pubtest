@@ -520,8 +520,9 @@ whose code you trust. In order:
    up to date. A new one is made once the branch is installed.
 5. The suites that record are installed in the worktree: `npm ci` where
    package.json and its lock have pubtest and integrations; `make venv` (else a
-   virtual environment) where tests/requirements.lock has. pubrules.json's
-   `ci.language` chooses one, as it does for `pubtest record`.
+   virtual environment) where tests/requirements.lock has, by their PyPI names,
+   `pubtestrules` and `pubint`. pubrules.json's `ci.language` chooses one, as it
+   does for `pubtest record`.
 6. `./with-secrets <the branch's pubtest> record --all` (or the scenarios), with
    the data repository's directory in `INTEGRATIONS_CASSETTES`, which every
    release honours. The recording gets the recorder app's credentials

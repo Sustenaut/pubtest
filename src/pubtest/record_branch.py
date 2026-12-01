@@ -387,7 +387,7 @@ def suites(tree: Path) -> list[str]:
     node = {"@sustenaut/pubtest", "@sustenaut/integrations"} <= names and (tree / "package-lock.json").is_file()
     lock = tree / "tests" / "requirements.lock"
     pins = set(re.findall(r"^([A-Za-z0-9_.-]+)", lock.read_text(encoding="utf-8"), re.M)) if lock.is_file() else set()
-    python = {"pubtestrules", "integrations"} <= pins
+    python = {"pubtestrules", "pubint"} <= pins  # PyPI's names for pubtest and integrations
     config = _json(tree / "pubrules.json")
     language = (config.get("ci") or {}).get("language")
     found = [name for name, there in (("node", node), ("python", python)) if there]
@@ -397,7 +397,7 @@ def suites(tree: Path) -> list[str]:
         found = [f for f in found if f == "node"]
     if not found:
         raise Stop("no suite here records: it needs pubtest and integrations, in package.json (with its lock) "
-                   "or in tests/requirements.lock")
+                   "or in tests/requirements.lock (as pubtestrules and pubint)")
     return found
 
 

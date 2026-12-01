@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "pubtest record-branch finds a Python suite by integrations' PyPI name, pubint, in tests/requirements.lock; the old name, integrations, no longer counts"
+}
