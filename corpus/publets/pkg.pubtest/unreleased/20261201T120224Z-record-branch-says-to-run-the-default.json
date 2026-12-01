@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "record-branch says to run the default branch's latest workflow run again when that is what it recorded, not a pull request's failed jobs"
+}

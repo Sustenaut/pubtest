@@ -606,7 +606,8 @@ def push(at: Checkout, branch: str | None) -> None:
             raise Stop(f"git {step[3]} failed: the recordings are in {at.data}, not pushed")
     say(f"== Pushed\n{git(at.data, 'log', '-1', '--oneline')}")
     if branch:
-        say(f"Next: run the failed jobs of {branch}'s pull request again")
+        say(f"Next: run {branch}'s latest workflow run again" if branch == _default(at.main)
+            else f"Next: run the failed jobs of {branch}'s pull request again")
 
 
 # --- the command ---------------------------------------------------------------------------
