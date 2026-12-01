@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "The record/replay harness needs integrations 0.20.0 or later (PyPI's pubint), and says so at the session's start. With it, Given \"NAME\" is not installed takes NAME alone off PATH and fails a Caller's run of it; a scenario may make calls itself and through programs it runs (the same call by both is refused); and its processes count faults and answered calls together, so a cassette recorded with one process's calls while several made the same is recorded again"
-}
