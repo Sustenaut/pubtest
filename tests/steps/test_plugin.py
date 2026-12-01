@@ -46,8 +46,10 @@ def runs_with(pytester, a, b):
 
 
 @then(parsers.parse("{count:d} scenario {outcome}"))
+@then(parsers.parse("{count:d} scenarios {outcome}"))
 def outcome(inner, count, outcome):
-    word = {"passes": "passed", "fails": "failed", "is deselected": "deselected"}[outcome]
+    word = {"passes": "passed", "fails": "failed", "is deselected": "deselected",
+            "pass": "passed", "are deselected": "deselected"}[outcome]
     assert re.search(rf"\b{count} {word}\b", inner.stdout.str()), inner.stdout.str()
 
 

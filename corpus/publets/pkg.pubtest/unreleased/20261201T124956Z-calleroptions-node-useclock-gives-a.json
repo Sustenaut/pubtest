@@ -1,0 +1,4 @@
+{
+  "category": "removed",
+  "change": "callerOptions() (Node): useClock() gives a scenario's Callers its clock, so a suite passes new Caller(repo, app) no options"
+}

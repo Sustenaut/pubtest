@@ -21,6 +21,7 @@ A suite's own step with the same text takes precedence over these.
 from __future__ import annotations
 
 import contextlib
+import importlib
 import os
 import subprocess
 import sys
@@ -194,9 +195,18 @@ _SETTINGS = pytest.StashKey[cassettes.Settings]()
 _TAPE = pytest.StashKey[cassettes.Tape]()
 
 
+def _template(function: Any) -> Any:
+    """The scenario a test function runs, as pytest-bdd keeps it: on the function
+    (8), or in a registry of its own (9)."""
+    registry = getattr(importlib.import_module("pytest_bdd.scenario"), "scenario_wrapper_template_registry", None)
+    if registry is None:
+        return getattr(function, "__scenario__", None)
+    return registry.get(function) if function is not None else None
+
+
 def _scenario(item: Any) -> cassettes.Scenario | None:
     """The scenario a test item runs, as a cassette names it."""
-    template = getattr(getattr(item, "function", None), "__scenario__", None)
+    template = _template(getattr(item, "function", None))
     if template is None:
         return None
     callspec = getattr(item, "callspec", None)

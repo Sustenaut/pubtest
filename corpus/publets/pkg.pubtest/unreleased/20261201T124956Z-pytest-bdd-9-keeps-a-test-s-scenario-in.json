@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "pytest-bdd 9 keeps a test's scenario in a registry of its own, not on the function: with it the harness did nothing and PUBTEST_ONLY ran no scenario"
+}

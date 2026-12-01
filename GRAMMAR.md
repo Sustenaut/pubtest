@@ -286,11 +286,10 @@ cassette.
 
 The clock: in replay a scenario's Callers sleep on its clock, which moves on
 and never waits, as `Faulty`'s slow answers move it, and their jitter is half
-its range, so a call tried four times waits 0.5 + 1 + 2 seconds. In Python
-every `Caller` made during the scenario gets that clock, sleep and jitter by
-default; in Node a suite passes them, `new Caller(repo, app,
-callerOptions(ctx))` (`@sustenaut/pubtest/cassettes`), since integrations'
-JS Caller has no default to set. In record mode a sleep waits.
+its range, so a call tried four times waits 0.5 + 1 + 2 seconds. Every
+`Caller` given no clock, sleep or jitter of its own uses these (integrations'
+`use_clock()`, `useClock()`), whenever it was made. In record mode a sleep
+waits.
 
 ### Secrets
 
@@ -349,6 +348,7 @@ harness sets, for the session and every program it runs:
 | `INTEGRATIONS_CASSETTES` | the cassettes directory, which every cassette must be inside |
 | `INTEGRATIONS_CASSETTE` | the scenario's cassette, for a program it runs; while recording, a file of the program's own |
 | `INTEGRATIONS_CASSETTE_REPORT` | where a program it runs writes which recorded calls it used |
+| `INTEGRATIONS_FAULTS` | the faults the scenario's Givens set, for a program it runs; unset when there are none |
 | `PYTHONPATH`, `NODE_OPTIONS` | load pubtest's report hook (below) into a Python or Node program |
 
 and reads `PUBTEST_ONLY` (a JSON list of scenarios: only they run) and
@@ -379,18 +379,21 @@ calls is refused: a cassette holds one process's calls. A recording keeps,
 in `current.recorded`, the integrations release, the consumer (`<repo>@<commit>`)
 and, under `pubtest`, the hash of the scenario's text (each step's text,
 docstring and table), the hash of its step code (Python: each step function's
-source; Node: every file of the suite's support code under features/, test/
-and tests/), and the names its test customers gave.
+source; Node: every JavaScript or TypeScript file under a features/, test/ or
+tests/ directory, at any depth, every `*.steps.js` wherever it is, and what
+cucumber.json's profiles import or require, but nothing git ignores), and the
+names its test customers gave.
 
 **Programs a scenario runs.** A program learns its cassette from
 `INTEGRATIONS_MODE` and `INTEGRATIONS_CASSETTE`. At exit, a Python or Node
 program that replayed calls appends to `INTEGRATIONS_CASSETTE_REPORT` which
-recorded calls it used, how many calls it made and how many were answered: a
-`sitecustomize` pubtest puts first on `PYTHONPATH` (it runs the program's own
-sitecustomize after it), and a module `NODE_OPTIONS=--import` loads, which
-answers the program's calls through a Cassette of its own. A program run with
-`python -I` or `-S`, or in another language, is not reported, and the faults a
-scenario's Givens put on its transport do not reach a program.
+recorded calls it used, how many calls it made and how many were answered
+(integrations' `cassette_reports()`, `cassetteReports()`): a `sitecustomize`
+pubtest puts first on `PYTHONPATH` (it runs the program's own sitecustomize
+after it), and a module `NODE_OPTIONS=--import` loads. A program run with
+`python -I` or `-S`, or in another language, is not reported. The faults the
+scenario's Givens set reach a program too (`INTEGRATIONS_FAULTS`), which counts
+its own calls: "with N, then as recorded" fails each program's first.
 
 **Errors.**
 
@@ -421,7 +424,8 @@ setup, and no cleanup.
 cassette (or recorder); its cassette is checked, or, recording, saved when it
 passed; the scenario's own cleanups run (`ctx.cleanup`, in reverse), then, in
 record mode, each customer's cleanup; and only then is the environment the
-harness set for the scenario (`INTEGRATIONS_CASSETTE`, `INTEGRATIONS_CASSETTES`,
+harness set for the scenario (its faults aside, which end with its calls:
+`INTEGRATIONS_CASSETTE`, `INTEGRATIONS_CASSETTES`,
 `INTEGRATIONS_CASSETTE_REPORT`, `PYTHONPATH`, `NODE_OPTIONS`) put back, so a
 cleanup's Caller finds `INTEGRATIONS_MODE` with its cassette, as a step's does.
 In record mode the cleanups call through the record transport itself: nothing
