@@ -5,10 +5,12 @@
     pubtest record --changed             the scenarios whose cassette is out of date
     pubtest record "FILE: TITLE" ...     these scenarios
     pubtest record --rename OLD NEW      move a scenario's cassette to its new name
+    pubtest record-branch BRANCH         record a branch, check, ask, push (record_branch.py)
 
 It runs the repository's suite with PUBTEST_RECORD=1: pytest-bdd for a Python
 repository, cucumber-js for a Node one (pubrules.json's ci.language, else this
-program's own). The same command is in the npm package.
+program's own). The same command is in the npm package; record-branch is here only,
+to run before the repository is installed.
 """
 
 from __future__ import annotations
@@ -91,30 +93,38 @@ def data_repo(found: cassettes.Settings, create: bool) -> int:
         found.cassettes.mkdir(parents=True, exist_ok=True)
         return 0
     owner = _owner(found.root) or "OWNER"
-    name = found.data_repo.name
-    command = ["gh", "repo", "create", f"{owner}/{name}", "--private", "--clone",
-               "--description", f"The recorded answers {found.root.name}'s tests replay"]
+    command = _create(owner, found.root.name, found.data_repo)
     if not create:
         print(f"{cassettes.NO_DATA_REPO.split(':')[0]} at {found.data_repo}. Create it, private and beside "
               f"this repository, with:\n\n  (cd {found.root.parent} && {' '.join(_quoted(command))})\n\n"
               "or run pubtest record again with --create-data-repo, which runs that and commits its README, "
               "pubrules.json and integrations.json.", file=sys.stderr)
         return 1
-    done = subprocess.run(command, cwd=found.root.parent, check=False)
-    if done.returncode != 0 or not found.data_repo.is_dir():
+    return create_data_repo(owner, found.root.name, found.data_repo, found.cassettes)
+
+
+def _create(owner: str, repo: str, data: Path) -> list[str]:
+    return ["gh", "repo", "create", f"{owner}/{data.name}", "--private", "--clone",
+            "--description", f"The recorded answers {repo}'s tests replay"]
+
+
+def create_data_repo(owner: str, repo: str, data: Path, where: Path, env: dict[str, str] | None = None) -> int:
+    """Make `repo`'s private data repository with gh, cloned at `data`, and push its
+    first commit; `where` is its cassettes directory."""
+    done = subprocess.run(_create(owner, repo, data), cwd=data.parent, env=env, check=False)
+    if done.returncode != 0 or not data.is_dir():
         return _fail("gh repo create failed", done.returncode or 1)
-    repo = found.data_repo
-    (repo / "README.md").write_text(README.format(name=name, repo=found.root.name), encoding="utf-8")
-    (repo / "pubrules.json").write_text(json.dumps({"kind": "content"}, indent=2) + "\n", encoding="utf-8")
-    (repo / "integrations.json").write_text(json.dumps(
+    (data / "README.md").write_text(README.format(name=data.name, repo=repo), encoding="utf-8")
+    (data / "pubrules.json").write_text(json.dumps({"kind": "content"}, indent=2) + "\n", encoding="utf-8")
+    (data / "integrations.json").write_text(json.dumps(
         {"uses": [], "exclude": [{"path": "**", "reason": "Recorded answers, not code"}]}, indent=2) + "\n",
         encoding="utf-8")
-    found.cassettes.mkdir(parents=True, exist_ok=True)
-    (found.cassettes / ".gitkeep").write_text("", encoding="utf-8")
+    where.mkdir(parents=True, exist_ok=True)
+    (where / ".gitkeep").write_text("", encoding="utf-8")
     for args in (["add", "-A"], ["commit", "-q", "-m", "Start the data repository"], ["push", "-q", "-u", "origin",
                                                                                          "HEAD"]):
-        if subprocess.run(["git", *args], cwd=repo, check=False).returncode != 0:
-            return _fail(f"git {' '.join(args)} failed in {repo}", 1)
+        if subprocess.run(["git", *args], cwd=data, env=env, check=False).returncode != 0:
+            return _fail(f"git {' '.join(args)} failed in {data}", 1)
     return 0
 
 
@@ -244,8 +254,11 @@ def main(argv: list[str] | None = None) -> int:
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__.strip())
         return 0 if argv else 2
+    if argv[0] == "record-branch":
+        from . import record_branch  # noqa: PLC0415
+        return record_branch.main(argv[1:])
     if argv[0] != "record":
-        return _fail(f"no command {argv[0]!r}: pubtest record", 2)
+        return _fail(f"no command {argv[0]!r}: pubtest record, or pubtest record-branch", 2)
     return record(argv[1:])
 
 

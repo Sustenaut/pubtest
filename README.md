@@ -95,7 +95,18 @@ pubtest record --all          # record every scenario's calls
 pubtest record --changed      # only those whose cassette is out of date
 ```
 
-and the failure steps (`Given the "github" integration can't be reached`)
+To record a branch and push its recordings, from any checkout of its
+repository, whatever state it is in:
+
+```sh
+uvx --from pubtestrules pubtest record-branch BRANCH
+```
+
+It works in a worktree of its own, checks the recordings for secrets, and asks
+before it pushes (GRAMMAR.md, "Recording a branch"). It is in the Python
+package only.
+
+The failure steps (`Given the "github" integration can't be reached`)
 break a scenario's calls on purpose, over its cassette. GRAMMAR.md, "Record
 and replay", has the modes, variables, paths, errors and test customers.
 

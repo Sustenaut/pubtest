@@ -30,7 +30,8 @@
         ".github/workflows/wheel.yml",
         "scripts/go-live.sh",
         "js/cli.js",
-        "src/pubtest/cli.py"
+        "src/pubtest/cli.py",
+        "src/pubtest/record_branch.py"
       ],
       "mode": "required"
     },
@@ -40,12 +41,23 @@
         "scripts/go-live.sh"
       ],
       "mode": "required"
+    },
+    {
+      "plugin": "bitwarden.secrets",
+      "paths": [
+        "src/pubtest/record_branch.py"
+      ],
+      "mode": "required"
     }
   ],
   "exclude": [
     {
       "path": "corpus/**",
       "reason": "Release records, not code"
+    },
+    {
+      "path": "tests/steps/test_record_branch.py",
+      "reason": "Stand-ins for gh, bws and GitHub: no call leaves the machine"
     }
   ]
 }
