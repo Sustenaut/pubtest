@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "pubtest record-branch BRANCH (Python package): records a branch from any checkout of its repository, in a detached worktree inside the git directory that is removed afterwards, with the branch's own pubtest through ./with-secrets; checks the recordings for the test org's names, private keys, tokens, JWTs, Authorization values and credentials in a URL's query, asks once, and pushes them to the private data repository; --scenario, --env, --push-only"
-}
