@@ -9,7 +9,7 @@
       "sonar-args": "-Dsonar.javascript.lcov.reportPaths=../../_temp/coverage-download/lcov.info -Dsonar.coverage.exclusions=test/**,tests/**,src/pubtest/cassettes.py,src/pubtest/cli.py,src/pubtest/_child/**,src/pubtest/steps/integrations.py,js/cassettes.js,js/cli.js"
     },
     "release": {
-      "pubrel": "0.7.1"
+      "pubrel": "0.9.1"
     }
   },
   "protect": {
