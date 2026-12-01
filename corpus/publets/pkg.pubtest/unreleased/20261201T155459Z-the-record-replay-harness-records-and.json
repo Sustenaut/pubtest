@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "The record/replay harness records and replays the programs a suite runs, with integrations 0.20.0: integrations-shim is linked, in a directory of the scenario's own first on PATH, under each program the plugins of the repository's integrations.json declare, and the scenario's processes share its cassette through INTEGRATIONS_SHARED (mode 700, one per scenario, removed when it ends). Recording, gh and git are given the recorder app's token, an empty GH_CONFIG_DIR and a git credential helper for https://github.com, and nothing of this machine's; record-branch gives a recording no GH_TOKEN or GITHUB_TOKEN. Steps: Given \"NAME\" does not finish in time; exits N on \"ARGV\", saying:; exits N on \"ARGV\" once, then as recorded; the GitHub organisation \"O\". Proven in an integrations 0.20.0 checkout, under pytest-bdd and cucumber-js"
+}

@@ -195,7 +195,7 @@ gcloud without reaching them.
 | `Given a stand-in "NAME" that answers in turn:` + table | a row per answer: `args` (a pattern in which only `*` is special, for anything), and optionally `exit`, `stdout`, `stderr`. A run takes the first matching answer not given yet, or the last matching one once all are given |
 | `Given a stand-in "NAME" that reads its input` | succeeds, prints nothing, and reads its standard input to the end, as `kubectl apply -f -` does. Only a stand-in that reads waits for its input |
 | `Given only stand-ins are installed` | PATH holds the stand-ins and these tools alone, so any other program is missing: sh, bash, env, cat, echo, printf, mkdir, rm, cp, mv, chmod, ls, sed, grep, head, tail, tr, cut, sort, uniq, wc, dirname, basename, mktemp, date, sleep, true, false, test, touch, readlink, realpath, id, uname |
-| `Given "NAME" is not installed` | |
+| `Given "NAME" is not installed` | without the record/replay harness, only stand-ins and the tools above are installed, NAME not among them; with it, NAME alone is gone: from PATH, its shim too, and for a `Caller`, whose run of it is one of a program not installed |
 | `Then "NAME" was run with "ARGS"` | some run had exactly these arguments |
 | `Then "NAME" was run with arguments matching "P"` | some run's arguments, joined by spaces, are the pattern P |
 | `Then "NAME" was not run with arguments matching "P"` | no run's arguments are the pattern P |
@@ -266,7 +266,7 @@ to its end.
 ### Calls to outside services: faults and counts
 
 With the record/replay harness on ([Record and replay](#record-and-replay)),
-each scenario's calls through an integrations `Caller` go through its
+each scenario's calls through an integrations `Caller`, programs' runs among them, go through its
 transport: a fault put on it, then its cassette. NAME is a plugin's id
 (`github.edit-pr`) or what the ids it stands for start with, before a dot
 (`github` is every `github.*` plugin). A fault decides every call to NAME it
@@ -280,6 +280,10 @@ cassette.
 | `Given the "NAME" integration answers "METHOD PATH" with N and:` + docstring | each such call to NAME answers N with that body; PATH is a pattern in which `*` is anything |
 | `Given the "NAME" integration answers with N, then as recorded` | the first call to NAME answers N, with no body; the next are answered by the cassette |
 | `Given the "NAME" integration answers with what is not JSON` | each call to NAME answers the recorded answer's first half, then text no parser reads |
+| `Given "NAME" does not finish in time` | NAME is a program a plugin declares: every run of it is stopped at its operation's timeout, which the scenario's clock moves on by, and nothing waits |
+| `Given "NAME" exits N on "ARGV", saying:` + docstring | each run of the program NAME whose arguments are the pattern ARGV exits N with the docstring on stderr; `*` is any text in one argument, `(a\|b)` either, `**` and a last `*` any arguments |
+| `Given "NAME" exits N on "ARGV" once, then as recorded` | the first such run of the scenario exits N, with nothing said, whichever process makes it; the next are answered by the cassette |
+| `Given the GitHub organisation "O"` | the code under test calls it `ctx.tape.organisations["O"]` (Node: `world.pubtest.tape.organisations.O`): O in replay; in record mode the test org (`INTEGRATIONS_TEST_ORG`, else `SustenautTest`), whose name the cassette then says as O. A scenario has one |
 | `Given the cassette of "SCENARIO"` | the scenario replays another's cassette ("FILE.feature: TITLE", or a TITLE of this feature's), as a fault scenario does over the recording of the scenario it breaks. It never records, and its unused calls are not checked. The tag `@cassette:STEM/SLUG`, the other's cassette path without `.json`, does the same: a tag holds no space |
 | `Then the Caller slept N seconds` | the Callers waited N seconds between tries, in all (N may have a fraction) |
 | `Then "NAME" was called N times` | calls to NAME, each try counted |
@@ -349,6 +353,9 @@ harness sets, for the session and every program it runs:
 | `INTEGRATIONS_CASSETTE` | the scenario's cassette, for a program it runs; while recording, a file of the program's own |
 | `INTEGRATIONS_CASSETTE_REPORT` | where a program it runs writes which recorded calls it used |
 | `INTEGRATIONS_FAULTS` | the faults the scenario's Givens set, for a program it runs; unset when there are none |
+| `INTEGRATIONS_SHARED` | a directory of the scenario's own, mode 700, gone when it ends and no other scenario's: what its processes share of the cassette (which recorded calls are answered, how often a fault was met, the recording so far) |
+| `PATH` | the shims of the programs the repository declares, first (below) |
+| `GH_NO_UPDATE_NOTIFIER`, `GH_PROMPT_DISABLED`, `GH_PAGER`, `NO_COLOR`, `TERM` | `1`, `1`, `cat`, `1`, `dumb`, where the repository declares gh or git: they print the same in both modes |
 | `PYTHONPATH`, `NODE_OPTIONS` | load pubtest's report hook (below) into a Python or Node program |
 
 and reads `PUBTEST_ONLY` (a JSON list of scenarios: only they run) and
@@ -374,8 +381,9 @@ runs on `use(Recorder(network, ...))` (in Node the global fetch as it is when th
 first scenario starts, so a step's own fetch in `globalThis` is never the network),
 saved when it passes: a scenario that
 made no call has no cassette (its old one goes), and a program it ran that
-made the calls gives the scenario its recording. Both it and a program making
-calls is refused: a cassette holds one process's calls. A recording keeps,
+made the calls gives the scenario its recording. Where both it and programs it ran
+made calls, the cassette holds the programs' first, in the order they ended; the same
+call made by both is refused, as a replay can't tell which comes first. A recording keeps,
 in `current.recorded`, the integrations release, the consumer (`<repo>@<commit>`)
 and, under `pubtest`, the hash of the scenario's text (each step's text,
 docstring and table), the hash of its step code (Python: each step function's
@@ -392,8 +400,26 @@ recorded calls it used, how many calls it made and how many were answered
 pubtest puts first on `PYTHONPATH` (it runs the program's own sitecustomize
 after it), and a module `NODE_OPTIONS=--import` loads. A program run with
 `python -I` or `-S`, or in another language, is not reported. The faults the
-scenario's Givens set reach a program too (`INTEGRATIONS_FAULTS`), which counts
-its own calls: "with N, then as recorded" fails each program's first.
+scenario's Givens set reach a program too (`INTEGRATIONS_FAULTS`), and its processes
+count calls together: "with N, then as recorded" fails the scenario's first. A recorded
+call answers one call of the scenario's, whichever process makes it.
+
+**Programs recorded themselves.** A program some integrations plugin declares (`gh`,
+`bws`, `git`, …), of a plugin the repository's integrations.json uses, is recorded and
+replayed as calls are: run through a `Caller` (`Caller.run`), or by code with none, whose
+run finds `integrations-shim` under the program's name first on PATH, in a directory of
+the scenario's own. Replaying, the cassette answers and nothing runs, but for what the
+plugin calls local (`git ls-files`), which runs for real with the network shut.
+Recording, the real program runs. An argv the plugin does not declare fails (exit 70).
+A stand-in of the same name comes before the shim. pubtest's own git steps never go
+through one.
+
+In record mode, where the repository declares gh or git, they are given nothing of this
+machine's: `GH_TOKEN` is the recorder app's installation token, minted as integrations
+mints it for HTTP (from `GITHUB_TEST_RECORDER_*`; unset without them, so gh is signed in
+to nothing), `GITHUB_TOKEN` and gh's other token variables are unset, `GH_CONFIG_DIR` is
+an empty directory, git's only credential helper gives that token for https://github.com,
+and git takes no remote but https or a directory.
 
 **Errors.**
 
@@ -498,7 +524,9 @@ whose code you trust. In order:
    `ci.language` chooses one, as it does for `pubtest record`.
 6. `./with-secrets <the branch's pubtest> record --all` (or the scenarios), with
    the data repository's directory in `INTEGRATIONS_CASSETTES`, which every
-   release honours. The output is also in `<git directory>/pubtest/record.log`,
+   release honours. The recording gets the recorder app's credentials
+   (`GITHUB_TEST_RECORDER_*`) where they are set here, else from `./with-secrets`, and
+   never this machine's own `GH_TOKEN` or `GITHUB_TOKEN`. The output is also in `<git directory>/pubtest/record.log`,
    mode 600. A recording that fails ends the run with its exit status.
 7. Every file a push would send, in any commit not pushed, is checked: the test
    org's name (`INTEGRATIONS_TEST_ORG`, else `SustenautTest`), a test

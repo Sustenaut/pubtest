@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
+from . import shims
 from .core import repository
 
 __all__ = ["Scenario", "Settings", "Tape", "path_for", "settings", "slug"]
@@ -47,6 +48,7 @@ MODE = "INTEGRATIONS_MODE"
 CASSETTE = "INTEGRATIONS_CASSETTE"
 CASSETTES = "INTEGRATIONS_CASSETTES"
 CHILD = Path(__file__).parent / "_child"
+NEEDS = (0, 20, 0)  # the integrations release the harness is written for: programs in cassettes
 NO_DATA_REPO = "no data repo: `pubtest record --all` creates it"
 OFF = ('the integration steps need the record/replay harness: install integrations and set '
        '"pubtest": {"cassettes": ...} in pubrules.json (GRAMMAR.md, "Record and replay")')
@@ -199,6 +201,9 @@ def start_session(found: Settings) -> None:
     Raises `LookupError` saying what is missing."""
     if not found.active:
         return
+    if not hasattr(transports(), "Shared"):
+        raise LookupError(f"the record/replay harness needs integrations {'.'.join(map(str, NEEDS))} or later "
+                          f"(PyPI's pubint), and this is {integrations_version()}")
     if not found.cassettes.is_dir():
         if found.recording and (found.data_repo is None or found.data_repo.is_dir()):
             found.cassettes.mkdir(parents=True, exist_ok=True)
@@ -296,10 +301,11 @@ class Clock:
 
 
 class _Hold:
-    """A transport that hands each call to `fn`."""
+    """A transport that hands each call to `send`, and each program's run to `run`."""
 
-    def __init__(self, fn: Callable[[Any, float], Any]) -> None:
-        self.send = fn
+    def __init__(self, send: Callable[[Any, float], Any], run: Callable[[Any, float], Any],
+                 is_secret: Callable[[str], bool] = lambda value: False) -> None:
+        self.send, self.run, self.is_secret = send, run, is_secret
 
 
 class Tape:
@@ -325,7 +331,13 @@ class Tape:
         self.failed = False
         work = Path(tempfile.mkdtemp(prefix="pubtest-cassette-"))
         self.work, self.report = work, work / "report.jsonl"
-        self.faulty = self.t.Faulty(_Hold(self._inner), [], advance=self.clock.advance)
+        self.shared = self.t.Shared(shims.private(work / "shared"))
+        self.programs: dict[str, tuple[str, Any]] = importlib.import_module("integrations.registry").programs()
+        self.shims: Path | None = None
+        self.consumer: str | None = None
+        self.organisations: dict[str, str] = {}
+        self.faulty = self.t.Faulty(_Hold(self._inner, self._run_inner), [], advance=self.clock.advance,
+                                    shared=self.t.Shared(self.shared.directory))
         self._saved_env: dict[str, str | None] = {}
         self._use = None
         self._use_clock = None
@@ -358,6 +370,44 @@ class Tape:
         self.faulty.rules.append(fault)
         self._set(FAULTS, json.dumps([f.rule for f in self.faulty.rules]))
 
+    def program_fault(self, name: str, effect: str, argv: str | None = None, nth: str = "*",
+                      stderr: str | None = None) -> None:
+        """A fault on the runs of the program NAME, those `argv`, a pattern of its
+        arguments, matches when it is given."""
+        if name not in self.programs:
+            raise LookupError(f'no integration plugin declares a program "{name}": {", ".join(sorted(self.programs))}')
+        rule = {"match": "*", "program": name, "nth": nth, "effect": effect,
+                **({"argv": argv} if argv else {}), **({"stderr": stderr} if stderr else {})}
+        self.faulty.rules.append(self.t.Fault(rule))
+        self._set(FAULTS, json.dumps([f.rule for f in self.faulty.rules]))
+
+    def not_installed(self, name: str) -> None:
+        """No program NAME: not on PATH, its shim included, and every run of it through a
+        Caller is of one not installed."""
+        if name in self.programs:
+            self.program_fault(name, "not-installed")
+        if self.shims is not None:
+            (self.shims / name).unlink(missing_ok=True)
+        self._set("PATH", shims.without(os.environ.get("PATH", ""), name, self.work))
+
+    def organisation(self, name: str) -> str:
+        """The GitHub organisation the code under test is to call `name`: itself in
+        replay, the test org in record mode, whose name the cassette then says as `name`."""
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", name):
+            raise ValueError(f'"{name}" is no organisation: letters, digits and -')
+        others = [n for n in self.organisations if n != name]
+        if others:
+            raise ValueError(f"a scenario's organisation is one, the test org: it is named {others[0]} already")
+        real = name
+        if self.settings.recording and self.borrowed is None:
+            real = shims.test_org(dict(os.environ))
+            given = json.loads(os.environ.get(shims.NAMES) or "{}")
+            if given.get(real, name) != name:
+                raise ValueError(f"the test org is named {given[real]} in this scenario, by its repositories")
+            self._set(shims.NAMES, json.dumps({**given, real: name}))
+        self.organisations[name] = real
+        return real
+
     def names_of(self, customer: str) -> dict[str, str]:
         """The names a test customer gave: made by its setup when recording, read
         back from the cassette in replay."""
@@ -374,14 +424,38 @@ class Tape:
         self.requests.append((request.plugin or None, request.operation or None))
         return self.faulty.send(request, timeout)
 
+    def run(self, request: Any, timeout: float) -> Any:
+        self.requests.append((request.plugin or None, request.operation or None))
+        return self.faulty.run(request, timeout)
+
+    def is_secret(self, value: str) -> bool:
+        return self.recorder is not None and self.recorder.is_secret(value)
+
+    def _recording(self) -> Any:
+        """The recorder in record mode, None in replay."""
+        if not self.settings.recording or self.borrowed is not None:
+            return None
+        if self.recorder is None:
+            self.recorder = self.t.Recorder(self._network(), self.work / "child.json", scenario=self.scenario.id,
+                                            consumer=self.consumer, clock=self.clock.now,
+                                            shared=self.t.Shared(self.shared.directory))
+        return self.recorder
+
+    def _network(self) -> Any:
+        """What a recording goes through: the suite's network, and the programs on this
+        machine where that runs none."""
+        given = network() if network is not None else self.t.Network()
+        return given if hasattr(given, "run") else _Hold(given.send, self.t.Programs().run)
+
     def _inner(self, request: Any, timeout: float) -> Any:
-        if self.settings.recording and self.borrowed is None:
-            if self.recorder is None:
-                inner = network() if network is not None else self.t.Network()
-                self.recorder = self.t.Recorder(inner, None, scenario=self.scenario.id,
-                                                consumer=consumer(self.settings.root), clock=self.clock.now)
-            return self.recorder.send(request, timeout)
-        return self._loaded().send(request, timeout)
+        return (self._recording() or self._loaded()).send(request, timeout)
+
+    def _run_inner(self, request: Any, timeout: float) -> Any:
+        recorder = self._recording()
+        if recorder is None and request.local:  # run for real, whether the scenario has a cassette or not
+            empty = {"format": self.t.FORMAT, "scenario": self.scenario.id, "current": {"calls": []}}
+            return self.t.Cassette(empty, mode="replay").run(request, timeout)
+        return (recorder or self._loaded()).run(request, timeout)
 
     def _loaded(self) -> Any:
         if self.cassette is None:
@@ -391,18 +465,21 @@ class Tape:
                 message = f'no cassette for {whose}: record it (`pubtest record "{self.scenario.id}"`)'
                 self.errors.append(message)
                 raise self.t.NoSnapshot(message)
-            cassette = self.t.Cassette(source, mode="replay")
-            answer = cassette.send
-
-            def send(request: Any, timeout: float) -> Any:
-                try:
-                    return answer(request, timeout)
-                except self.t.NoSnapshot as e:  # kept, so code that swallows it still fails the scenario
-                    self.errors.append(str(e))
-                    raise
-            cassette.send = send
+            cassette = self.t.Cassette(source, mode="replay", shared=self.t.Shared(self.shared.directory))
+            cassette.send, cassette.run = self._kept(cassette.send), self._kept(cassette.run)
             self.cassette = cassette
         return self.cassette
+
+    def _kept(self, answer: Callable[[Any, float], Any]) -> Callable[[Any, float], Any]:
+        """`answer`, a call it has no recording of kept, so code that swallows it still
+        fails the scenario."""
+        def kept(request: Any, timeout: float) -> Any:
+            try:
+                return answer(request, timeout)
+            except self.t.NoSnapshot as e:
+                self.errors.append(str(e))
+                raise
+        return kept
 
     def _replayed_names(self) -> None:
         source = self.borrowed or self.path
@@ -416,7 +493,7 @@ class Tape:
     # --- the scenario's start and end ----------------------------------------------
 
     def begin(self) -> None:
-        self._use = self.t.use(_Hold(self.send))
+        self._use = self.t.use(_Hold(self.send, self.run, self.is_secret))
         self._use.__enter__()
         self._use_clock = self.t.use_clock(clock=self.clock.now, sleep=self.clock.sleep, random=self.clock.random)
         self._use_clock.__enter__()
@@ -431,8 +508,28 @@ class Tape:
         hook = f"--import={(CHILD / 'report.mjs').as_uri()}"
         env["NODE_OPTIONS"] = " ".join(p for p in (os.environ.get("NODE_OPTIONS"), hook) if p)
         self._set(FAULTS, None)  # none of the faults a program running this suite was given
+        env[shims.SHARED] = str(self.shared.directory)
         for key, value in env.items():
             self._set(key, value)
+        self._begin_programs()
+
+    def _begin_programs(self) -> None:
+        """The shims of the programs the repository declares, first on PATH, and what gh
+        and git are given."""
+        if self.settings.recording and self.borrowed is None:
+            self.consumer = consumer(self.settings.root)  # by git, not its shim
+        names = shims.declared(self.settings.root, self.programs)
+        if not names:
+            return
+        if {"gh", "git"} & set(names):
+            for key, value in shims.GH.items():
+                self._set(key, value)
+            if self.settings.recording and self.borrowed is None:
+                token = shims.recorder_token(self._network())
+                for key, given in shims.recording_environment(self.work, token, dict(os.environ)).items():
+                    self._set(key, given)
+        self.shims = shims.link(self.work, names)
+        self._set("PATH", os.pathsep.join([str(self.shims), os.environ.get("PATH", "")]))
 
     def _set(self, key: str, value: str | None) -> None:
         """Set the variable (None: unset it) until the scenario ends."""
@@ -482,7 +579,7 @@ class Tape:
             if os.environ.get(PLAN):
                 self._plan(problems)
         finally:
-            direct = self.t.use(network() if network is not None else self.t.Network()) if own else None
+            direct = self.t.use(self._network()) if own else None
             if direct is not None:
                 direct.__enter__()
             try:
@@ -506,7 +603,7 @@ class Tape:
                         os.environ.pop(key, None)
                     else:
                         os.environ[key] = value
-                _rmtree(self.work)
+                shims.remove(self.work)
         return problems
 
     def _check(self) -> list[str]:
@@ -530,10 +627,7 @@ class Tape:
         left = [i for i in range(len(cassette.calls)) if i not in used]
         if left:
             lines = [f"{len(left)} recorded call{'s' * (len(left) != 1)} in {self.scenario.id} never made:"]
-            for i in left:
-                call = cassette.calls[i]
-                lines.append(f"  {call.plugin or '*'} {call.operation or '*'} {call.request['method'].upper()} "
-                             f"{call.request['url']}")
+            lines += [f"  {cassette.describe(cassette.calls[i])}" for i in left]
             lines.append(f'record it: pubtest record "{self.scenario.id}"')
             problems.append("\n".join(lines))
         return problems
@@ -541,7 +635,7 @@ class Tape:
     def _stamp(self, current: dict) -> dict:
         recorded = current.setdefault("recorded", {})
         recorded["integrations"] = integrations_version()
-        recorded["consumer"] = recorded.get("consumer") or consumer(self.settings.root)
+        recorded["consumer"] = recorded.get("consumer") or self.consumer
         recorded["pubtest"] = {"scenario": self.text, "steps": self.steps_hash, "names": self.names}
         return current
 
@@ -549,11 +643,14 @@ class Tape:
         own = self.recorder.calls if self.recorder is not None else []
         child_file = self.work / "child.json"
         child = json.loads(child_file.read_text(encoding="utf-8")) if child_file.is_file() else None
-        if own and child:
-            return [f"{self.scenario.id} made calls itself and through a program it ran: a cassette holds one "
-                    "process's calls, so record them in separate scenarios"]
         try:
-            current = self.recorder.recording() if own else (child or {}).get("current")
+            if own:  # after the calls of the programs it ran, if any made some
+                before = len(((child or {}).get("current") or {}).get("calls", []))
+                child = json.loads(self.recorder.save().read_text(encoding="utf-8"))
+                if same := _made_twice(child["current"]["calls"], before):
+                    return [f"{self.scenario.id} made a call itself that a program it ran made too, {same}: a cassette "
+                            "holds the programs' calls first, so record them in separate scenarios"]
+            current = (child or {}).get("current")
         except self.t.SecretInRecording as e:
             return [str(e)]
         if not current or not current.get("calls"):
@@ -594,6 +691,11 @@ class Tape:
             out.write(json.dumps({"scenario": self.scenario.id, "changed": reason}) + "\n")
 
 
-def _rmtree(path: Path) -> None:
-    import shutil  # noqa: PLC0415
-    shutil.rmtree(path, ignore_errors=True)
+def _made_twice(calls: list[dict], before: int) -> str | None:
+    """A call of the scenario's own, after the first `before`, whose request one of those
+    makes too: which of the two a replay meets first is not recorded."""
+    def asked(call: dict) -> str:
+        return json.dumps([call.get("plugin"), call.get("operation"), call["request"]], sort_keys=True)
+
+    programs = {asked(c) for c in calls[:before]}
+    return next((f"{c.get('plugin')} {c.get('operation')}" for c in calls[before:] if asked(c) in programs), None)

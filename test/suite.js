@@ -2,10 +2,13 @@
 // same text as tests/conftest.py has in Python, defined with either runner.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { byCodeUnit, onPath } from "../js/core.js";
 import { produced } from "../js/index.js";
 import { liveNetwork, supportFiles, supportHash } from "../js/cassettes.js";
+import { declared, link, privateDir, recordingEnvironment, without } from "../js/shims.js";
 import { STEPS } from "../js/steps.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -40,6 +43,82 @@ export async function app(request) {
 /** Define the suite's steps with `define(kind, expression, fn)`, fn called with the World as this. */
 export function suite(define) {
 
+  for (const { step, args } of [
+    { step: "{string} does not finish in time", args: ["gh"] },
+    { step: "{string} exits {int} on {string}, saying:", args: ["gh", 1, "a *", "no"] },
+    { step: "{string} exits {int} on {string} once, then as recorded", args: ["gh", 1, "a *"] },
+    { step: "the GitHub organisation {string}", args: ["o"] },
+  ]) {
+    const [, , run] = STEPS.find(([, text]) => text === step);
+    const use = (world) => world.attempt(() => run(world.pubtest, ...args));
+    // A step's function takes as many arguments as its expression gives.
+    const used = args.length < 2 ? function (_name) { return use(this); } : function (_name, _code, _argv) { return use(this); };
+    define("When", `I use the step ${step} without the harness`, used);
+  }
+  define("When", "I list the declared programs of gh by {string}, git by {string}, ssh by {string} and k3s by {string}", function (gh, git, ssh, k3s) {
+    const programs = { gh: { plugin: gh }, git: { plugin: git }, ssh: { plugin: ssh }, k3s: { plugin: k3s } };
+    return this.attempt(() => declared(this.pubtest.directory, programs));
+  });
+  const temp = (ctx) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pubtest-suite-"));
+    ctx.cleanup(() => fs.rmSync(dir, { recursive: true, force: true }));
+    return dir;
+  };
+  define("When", "I make the directories of two scenarios with the umask {int}", function (umask) {
+    return this.attempt(() => {
+      const here = temp(this.pubtest);
+      const before = process.umask(umask);
+      try {
+        const made = ["a", "b"].map((n) => privateDir(path.join(here, n)));
+        return { modes: made.map((d) => (fs.statSync(d).mode & 0o777).toString(8)), apart: made[0] !== made[1] };
+      } finally {
+        process.umask(before);
+      }
+    });
+  });
+  define("When", "I link the shims of {string} and {string}", function (one, two) {
+    return this.attempt(() => {
+      const here = temp(this.pubtest);
+      const shim = path.join(here, "integrations-shim");
+      fs.writeFileSync(shim, "#!/bin/sh\n", { mode: 0o755 });
+      const shims = link(here, [one, two], shim);
+      const names = fs.readdirSync(shims).sort(byCodeUnit);
+      const files = names.map((n) => fs.realpathSync(path.join(shims, n)));
+      return { names, "each is": [...new Set(files.map((f) => path.basename(f)))], "can be run": files.every((f) => onPath(f) !== null) };
+    });
+  });
+  define("When", "I take {string} off the path of {string} and {string}", function (name, one, two) {
+    return this.attempt(() => {
+      const root = this.pubtest.directory;
+      const PATH = without([one, two].map((d) => path.join(root, d)).join(path.delimiter), name, temp(this.pubtest));
+      const found = Object.fromEntries([name, "other", "third"].map((n) => [n, onPath(n, { PATH })]));
+      return { ...found, other: found.other && path.basename(found.other), third: found.third && path.relative(root, found.third) };
+    });
+  });
+  const recorded = (ctx, token) => {
+    const env = { ...process.env, ...recordingEnvironment(temp(ctx), token, process.env), GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
+    return Object.fromEntries(Object.entries(env).filter(([, v]) => v !== undefined));
+  };
+  define("When", "I make a recording's environment with the token {string}", function (token) {
+    return this.attempt(() => {
+      const env = recorded(this.pubtest, token);
+      const names = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN"];
+      return { ...Object.fromEntries(names.map((n) => [n, env[n] ?? "unset"])), "GH_CONFIG_DIR holds": fs.readdirSync(env.GH_CONFIG_DIR).length };
+    });
+  });
+  define("When", "I make a recording's environment with no token", function () {
+    return this.attempt(() => ({ GH_TOKEN: recorded(this.pubtest, null).GH_TOKEN ?? "unset" }));
+  });
+  const askGit = (ctx, args, input = "") => spawnSync(onPath("git"), args, { cwd: ctx.directory, env: recorded(ctx, "ghs_recorder"), input, encoding: "utf8" });
+  define("When", "git asks a recording's environment for the password of {string}", function (url) {
+    return this.attempt(() => /^password=(.*)$/m.exec(askGit(this.pubtest, ["credential", "fill"], `url=${url}\n\n`).stdout)?.[1] ?? "none");
+  });
+  define("When", "git lists the remote {string} in a recording's environment", function (url) {
+    return this.attempt(() => askGit(this.pubtest, ["ls-remote", url]).stderr);
+  });
+  define("When", "git asks a recording's environment for its {string}", function (key) {
+    return this.attempt(() => askGit(this.pubtest, ["config", key]).stdout.trim());
+  });
   define("When", "I put a fault on {string} without the harness", function (name) {
     const [, , fault] = STEPS.find(([, expression]) => expression === "the {string} integration can't be reached");
     return this.attempt(() => fault(this.pubtest, name));

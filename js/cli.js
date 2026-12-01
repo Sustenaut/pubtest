@@ -17,8 +17,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CASSETTE, CASSETTES, FAULTS, MODE, NO_DATA_REPO, ONLY, parse, pathFor, PLAN, RECORD, REPORT, RUN, settings, SWITCH } from "./cassettes.js";
 import { byCodeUnit, onPath, repository } from "./core.js";
+import { SHARED } from "./shims.js";
 
-const HARNESS = [RUN, MODE, CASSETTE, CASSETTES, REPORT, FAULTS, ONLY, PLAN, RECORD];
+const HARNESS = [RUN, MODE, CASSETTE, CASSETTES, REPORT, FAULTS, SHARED, ONLY, PLAN, RECORD];
 const USAGE = `pubtest record [--all | --changed | SCENARIO...] [--rename OLD NEW] [--create-data-repo]
 
   --all               every scenario

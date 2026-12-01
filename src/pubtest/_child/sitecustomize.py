@@ -17,7 +17,7 @@ import sys
 def _report() -> None:
     path = os.environ.get("INTEGRATIONS_CASSETTE_REPORT")
     transports = sys.modules.get("integrations.transports")
-    if not path or transports is None:
+    if not path or transports is None or "integrations.shim" in sys.modules:  # a shim reports itself
         return
     for report in transports.cassette_reports():
         with open(path, "a", encoding="utf-8") as out:

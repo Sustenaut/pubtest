@@ -31,7 +31,12 @@
         "scripts/go-live.sh",
         "js/cli.js",
         "src/pubtest/cli.py",
-        "src/pubtest/record_branch.py"
+        "src/pubtest/record_branch.py",
+        "js/shims.js",
+        "src/pubtest/shims.py",
+        "test/suite.js",
+        "tests/conftest.py",
+        "src/pubtest/cassettes.py"
       ],
       "mode": "required"
     },

@@ -10,8 +10,16 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+// A shim reports itself.
+const shim = () => {
+  try {
+    return path.basename(fs.realpathSync(process.argv[1])) === "integrations-shim.js";
+  } catch {
+    return false;
+  }
+};
 const report = process.env.INTEGRATIONS_CASSETTE_REPORT;
-if (report && process.env.INTEGRATIONS_MODE === "replay" && process.env.PUBTEST_RUN) {
+if (report && process.env.INTEGRATIONS_MODE === "replay" && process.env.PUBTEST_RUN && !shim()) {
   for (const from of [path.join(process.cwd(), "noop.js"), import.meta.url]) {
     try {
       const { cassetteReports } = await import(pathToFileURL(createRequire(from).resolve("@sustenaut/integrations/transports.js")).href);

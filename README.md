@@ -86,7 +86,7 @@ what they answered: one cassette per scenario, recorded with
 "pubtest": {"cassettes": true}
 ```
 
-and install integrations beside pubtest: the suite's own pin of it in Python,
+and install integrations 0.20.0 or later (PyPI's `pubint`) beside pubtest: the suite's own pin of it in Python,
 `@sustenaut/integrations` (an optional peer) in Node. pubtest itself never
 depends on integrations, whose own suite runs on pubtest. Then:
 
@@ -114,7 +114,7 @@ The harness's end-to-end scenarios (recording, replay, faults, test
 customers, under pytest-bdd and cucumber-js) run in integrations' suite,
 `tests/features/harness-*.feature`, because they need a real `Caller`, and
 pubtest's own tests may not depend on integrations. So a change to the
-harness (`cassettes.py`, `js/cassettes.js`, `_child/`, the integration
+harness (`cassettes.py`, `shims.py`, `js/cassettes.js`, `js/shims.js`, `_child/`, the integration
 steps, `pubtest record`) is proven there before it is released: install this
 branch in an integrations checkout (`pip install -e <pubtest>` and
 `npm install <pubtest>` in clients/js), run `make check` and clients/js'

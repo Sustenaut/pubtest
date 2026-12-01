@@ -48,7 +48,7 @@ export interface Settings {
 }
 
 export function settings(root: string, env?: Record<string, string | undefined>): Promise<Settings>;
-export function startSession(found: Settings): void;
+export function startSession(found: Settings, transports?: any): void;
 /** The network a recording goes through: the global fetch as it is when this is called. */
 export function liveNetwork(): { readonly fetch: typeof fetch };
 /** The warning a recording through the real network into pubrules.json's "DIR" gives, or null. */
@@ -95,6 +95,9 @@ export class Tape {
   names: Record<string, Record<string, string>>;
   borrow(selector: string): void;
   fault(name: string, effect: string, options?: { nth?: string; where?: string; body?: string }): void;
+  /** The GitHub organisations its steps name: what the code under test calls each. */
+  organisations: Record<string, string>;
+  programFault(name: string, effect: string, options?: { argv?: string; nth?: string; stderr?: string }): void;
   namesOf(customer: string): Promise<Record<string, string>>;
   fetch(url: string, init?: any): Promise<Response>;
 }

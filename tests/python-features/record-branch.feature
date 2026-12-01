@@ -13,6 +13,16 @@ Feature: Recording a branch, from any checkout of its repository
 
   Rule: It records, and pushes what it is told to
 
+    Scenario: The recording gets the recorder's GitHub credentials, never this machine's
+      Given the environment sets "GH_TOKEN" to "ghp_thismachine"
+      And the environment sets "GITHUB_TOKEN" to "ghp_thismachine"
+      And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+      When I run "pubtest record-branch feat/x" with the input:
+        """
+        n
+        """
+      Then the suite was given the recorder's token "ghs_recorder" and no other of GitHub's
+
     Scenario: A first recording, pushed
       When I run "pubtest record-branch feat/x" with the input:
         """
