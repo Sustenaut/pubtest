@@ -652,6 +652,21 @@ Feature: Recording a branch, from any checkout of its repository
       And the suite was not run
       And the checkout is as it was
 
+    Scenario Outline: What to run again: the default branch has no pull request
+      Given the data repository is checked out beside it
+      And the data repository has the uncommitted recording "f/one.json"
+      When I run "pubtest record-branch --push-only <branch>" with the input:
+        """
+        y
+        """
+      Then it succeeds
+      And it prints "<next>"
+
+      Examples:
+        | branch | next                                                       |
+        | main   | Next: run main's latest workflow run again                 |
+        | feat/x | Next: run the failed jobs of feat/x's pull request again   |
+
     Scenario: Nothing new
       Given the data repository is checked out beside it
       When I run "pubtest record-branch --push-only"
