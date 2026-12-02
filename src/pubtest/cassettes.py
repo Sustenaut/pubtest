@@ -320,7 +320,10 @@ class Tape:
         for tag in tags:
             if tag.startswith("cassette:"):
                 self.borrow(tag.removeprefix("cassette:").strip('"'))
-        self.clock = Clock(fake=not found.recording or self.borrowed is not None)
+        # A cassette written by hand, for what the test org can't hold, is replayed even
+        # while recording: no recording overwrites or deletes it.
+        self.written = written(self.path)
+        self.clock = Clock(fake=not self.records)
         self.requests: list[tuple[str | None, str | None]] = []
         self.errors: list[str] = []
         self.sources: list[str] = []
@@ -341,8 +344,39 @@ class Tape:
         self._saved_env: dict[str, str | None] = {}
         self._use = None
         self._use_clock = None
-        if not found.recording or self.borrowed is not None:
+        if not self.records:
             self._replayed_names()
+
+    @property
+    def records(self) -> bool:
+        """Whether this scenario records: in record mode, and not on another's cassette
+        nor one written by hand."""
+        return self.settings.recording and self.borrowed is None and not getattr(self, "written", False)
+
+    def made(self) -> list[dict]:
+        """What the scenario's code asked, counted from its cassette (pubtest.made): its and
+        its programs' recordings, or the recorded calls they used."""
+        from . import made  # noqa: PLC0415
+        methods = getattr(importlib.import_module("integrations.transports"), "program_http", None)
+        declared = (lambda argv: (methods(argv) or (None,))[0]) if methods else None
+        if self.records:
+            own = self.recorder.recording()["calls"] if self.recorder is not None else []
+            child = self.work / "child.json"
+            programs = (json.loads(child.read_text(encoding="utf-8")).get("current") or {}).get("calls", []) \
+                if child.is_file() else []
+            return made.made(programs + own, declared)
+        try:
+            cassette = self._loaded()
+        except self.t.NoSnapshot:
+            return []
+        used = {i for i, c in enumerate(cassette.calls) if c.used}
+        mine = str(self.borrowed or self.path)
+        for child in self.children():
+            if child.get("cassette") == mine:
+                used.update(child.get("used", []))
+        entries = [{"kind": c.kind, "plugin": c.plugin, "operation": c.operation, "request": c.request}
+                   for i, c in enumerate(cassette.calls) if i in used]
+        return made.made(entries, declared)
 
     # --- what the steps change -------------------------------------------------
 
@@ -399,7 +433,7 @@ class Tape:
         if others:
             raise ValueError(f"a scenario's organisation is one, the test org: it is named {others[0]} already")
         real = name
-        if self.settings.recording and self.borrowed is None:
+        if self.records:
             real = shims.test_org(dict(os.environ))
             given = json.loads(os.environ.get(shims.NAMES) or "{}")
             if given.get(real, name) != name:
@@ -411,7 +445,7 @@ class Tape:
     def names_of(self, customer: str) -> dict[str, str]:
         """The names a test customer gave: made by its setup when recording, read
         back from the cassette in replay."""
-        if customer not in self.names and self.settings.recording and self.borrowed is None:
+        if customer not in self.names and self.records:
             found = self.customers.get(customer)
             if found is None:
                 raise LookupError(f"no test customer {customer}: a package registers it in pubtest.customers")
@@ -433,7 +467,7 @@ class Tape:
 
     def _recording(self) -> Any:
         """The recorder in record mode, None in replay."""
-        if not self.settings.recording or self.borrowed is not None:
+        if not self.records:
             return None
         if self.recorder is None:
             self.recorder = self.t.Recorder(self._network(), self.work / "child.json", scenario=self.scenario.id,
@@ -499,7 +533,7 @@ class Tape:
         self._use_clock.__enter__()
         child_cassette = self.borrowed or self.path
         env = {CASSETTE: str(child_cassette), REPORT: str(self.report)}
-        if self.settings.recording and self.borrowed is None:
+        if self.records:
             # A program records into a file of its own, which the scenario takes
             # as its recording when it makes no calls itself.
             env = {CASSETTE: str(self.work / "child.json"), CASSETTES: str(self.work.resolve()),
@@ -516,7 +550,7 @@ class Tape:
     def _begin_programs(self) -> None:
         """The shims of the programs the repository declares, first on PATH, and what gh
         and git are given."""
-        if self.settings.recording and self.borrowed is None:
+        if self.records:
             self.consumer = consumer(self.settings.root)  # by git, not its shim
         names = shims.declared(self.settings.root, self.programs)
         if not names:
@@ -524,7 +558,7 @@ class Tape:
         if {"gh", "git"} & set(names):
             for key, value in shims.GH.items():
                 self._set(key, value)
-            if self.settings.recording and self.borrowed is None:
+            if self.records:
                 token = shims.recorder_token(self._network())
                 for key, given in shims.recording_environment(self.work, token, dict(os.environ)).items():
                     self._set(key, given)
@@ -562,7 +596,7 @@ class Tape:
         record transport itself, so nothing records or faults them. Returns what
         fails it: every problem, a failed cleanup's among them."""
         problems: list[str] = []
-        own = self.settings.recording and self.borrowed is None
+        own = self.records
         try:
             if self._use is not None:
                 self._use.__exit__(None, None, None)
@@ -608,6 +642,8 @@ class Tape:
 
     def _check(self) -> list[str]:
         problems = list(dict.fromkeys(self.errors)) if not self.failed else []
+        if self.written:
+            problems += uncited(self.path)
         children = self.children()
         missed = sum(max(0, c.get("sent", 0) - c.get("answered", 0)) for c in children)
         if missed and not self.failed:
@@ -672,7 +708,7 @@ class Tape:
         """Whether this scenario's cassette needs recording again, for
         `pubtest record --changed`."""
         reason = None
-        if self.borrowed is None:
+        if self.borrowed is None and not self.written:  # a written cassette is never recorded
             if any(e.startswith("no cassette for") for e in self.errors):
                 reason = "it has no cassette"
             elif problems:
@@ -689,6 +725,35 @@ class Tape:
                     reason = f"integrations is {integrations_version()}, not {recorded.get('integrations')}"
         with open(os.environ[PLAN], "a", encoding="utf-8") as out:
             out.write(json.dumps({"scenario": self.scenario.id, "changed": reason}) + "\n")
+
+
+def written(path: Path) -> bool:
+    """Whether a cassette was written by hand ("source": "written" in its recorded), for a
+    GitHub fact the test org can't hold."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return ((data.get("current") or {}).get("recorded") or {}).get("source") == "written"
+
+
+def uncited(path: Path) -> list[str]:
+    """A written cassette's answers that cite nothing: each says where it is from, GitHub's
+    docs (a URL) or behaviour observed (and when)."""
+    calls = (json.loads(path.read_text(encoding="utf-8")).get("current") or {}).get("calls", [])
+    bare = [i for i, c in enumerate(calls) if not str(c.get("cites") or "").strip()]
+    return [f"{path.name} is written by hand, and its call{'s' * (len(bare) != 1)} {', '.join(map(str, bare))} "
+            "cite nothing: each written answer says where it is from (a docs URL, or behaviour observed and when)"] \
+        if bare else []
+
+
+def recording_names(pubtest_ctx) -> dict[str, str] | None:
+    """INTEGRATIONS_NAMES while the scenario records (pubtest.names); None otherwise."""
+    tape = getattr(pubtest_ctx, "tape", None)
+    if tape is None or not tape.records:
+        return None
+    from .names import recorded  # noqa: PLC0415
+    return recorded()
 
 
 def _made_twice(calls: list[dict], before: int) -> str | None:

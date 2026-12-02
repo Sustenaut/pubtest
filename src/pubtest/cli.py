@@ -6,6 +6,7 @@
     pubtest record "FILE: TITLE" ...     these scenarios
     pubtest record --rename OLD NEW      move a scenario's cassette to its new name
     pubtest record-branch BRANCH         record a branch, check, ask, push (record_branch.py)
+    pubtest cassettes --written          the cassettes written by hand, unproven against GitHub
 
 It runs the repository's suite with PUBTEST_RECORD=1: pytest-bdd for a Python
 repository, cucumber-js for a Node one (pubrules.json's ci.language, else this
@@ -236,6 +237,11 @@ def record(argv: list[str] | None = None, own: str = "python") -> int:
     env[cassettes.RECORD] = "1"
     if chosen is not None:
         env[cassettes.ONLY] = json.dumps(chosen)
+    kept = written_ones(found)
+    if chosen is not None:
+        kept = [(p, s) for p, s in kept if s in chosen or s.split(": ", 1)[-1] in chosen]
+    for path, _ in kept:
+        print(f"kept {path.relative_to(found.cassettes)}: written by hand, never recorded", flush=True)
     before = _stamps(found.cassettes)
     done = subprocess.run(command, cwd=where, env=env, check=False)
     after = _stamps(found.cassettes)
@@ -249,6 +255,36 @@ def _stamps(directory: Path) -> dict[Path, tuple[int, int]]:
     return {p: (p.stat().st_mtime_ns, p.stat().st_size) for p in directory.rglob("*.json")}
 
 
+def written_ones(found: cassettes.Settings) -> list[tuple[Path, str]]:
+    """The cassettes written by hand ("source": "written"), with their scenarios."""
+    if not found.cassettes.is_dir():
+        return []
+    out = []
+    for path in sorted(found.cassettes.rglob("*.json")):
+        if cassettes.written(path):
+            out.append((path, json.loads(path.read_text(encoding="utf-8")).get("scenario") or path.stem))
+    return out
+
+
+def listing(argv: list[str]) -> int:
+    """`pubtest cassettes --written`: the scenarios whose cassettes are written by hand, so
+    unproven against GitHub, each with what its answers cite; 1 when one cites nothing."""
+    parser = argparse.ArgumentParser(prog="pubtest cassettes", description="List a suite's cassettes.")
+    parser.add_argument("--written", action="store_true", required=True,
+                        help="the cassettes written by hand: their scenarios are unproven against GitHub")
+    parser.parse_args(argv)
+    found = cassettes.settings(repository(), _env())
+    bad = 0
+    for path, scenario in written_ones(found):
+        calls = (json.loads(path.read_text(encoding="utf-8")).get("current") or {}).get("calls", [])
+        cites = sorted({str(c.get("cites")).strip() for c in calls if str(c.get("cites") or "").strip()})
+        print(f"{scenario}: {len(calls)} call{'s' * (len(calls) != 1)} written by hand, citing {'; '.join(cites) or 'nothing'}")
+        for problem in cassettes.uncited(path):
+            print(f"  {problem}", file=sys.stderr)
+            bad = 1
+    return bad
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if not argv or argv[0] in ("-h", "--help"):
@@ -257,8 +293,10 @@ def main(argv: list[str] | None = None) -> int:
     if argv[0] == "record-branch":
         from . import record_branch  # noqa: PLC0415
         return record_branch.main(argv[1:])
+    if argv[0] == "cassettes":
+        return listing(argv[1:])
     if argv[0] != "record":
-        return _fail(f"no command {argv[0]!r}: pubtest record, or pubtest record-branch", 2)
+        return _fail(f"no command {argv[0]!r}: pubtest record, pubtest record-branch or pubtest cassettes", 2)
     return record(argv[1:])
 
 

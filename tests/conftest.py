@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 import pytest
-from pytest_bdd import parsers, then, when
+from pytest_bdd import given, parsers, then, when
 
 import pubtest.http
 from pubtest import shims
@@ -232,6 +232,81 @@ def step_without_harness(ctx, step):
         '"gh" exits 1 on "a *" once, then as recorded': lambda: steps.program_exits_once(ctx, "gh", 1, "a *"),
         'the GitHub organisation "o"': lambda: steps.github_organisation(ctx, "o"),
     }[step])
+
+
+@given("the scenario's recorded calls are:")
+def recorded_calls(ctx, docstring):
+    ctx.recorded_calls = json.loads(docstring)
+
+
+def _calls(ctx, methods=True):
+    from pubtest import made
+    declared = {"gh repo view": "GET"}
+    return made.made(ctx.recorded_calls, (lambda argv: declared.get(" ".join(argv))) if methods else None)
+
+
+@when(parsers.parse('I count the calls to "{name}" that were "{request}"'))
+def count_calls(ctx, name, request):
+    from pubtest import made
+    ctx.attempt(lambda: len(made.asked(_calls(ctx), name, request)))
+
+
+@when(parsers.parse('I read the body of the call to "{name}" that was "{request}"'))
+def body_of(ctx, name, request):
+    from pubtest import made
+    ctx.attempt(lambda: list(made.asked(_calls(ctx), name, request)[0]["body"]))
+
+
+@when(parsers.parse('I ask what the calls to "{name}" wrote'))
+def what_wrote(ctx, name):
+    from pubtest import made
+    ctx.attempt(lambda: made.wrote(_calls(ctx), name))
+
+
+@when(parsers.parse('I ask what the calls to "{name}", with no program\'s method declared, wrote'))
+def what_wrote_undeclared(ctx, name):
+    from pubtest import made
+    ctx.attempt(lambda: made.wrote(_calls(ctx, methods=False), name))
+
+
+@when("I list the written cassettes")
+def list_written(ctx, monkeypatch):
+    import contextlib
+    import io
+
+    from pubtest import cli
+
+    def listed():
+        out, err = io.StringIO(), io.StringIO()
+        monkeypatch.chdir(ctx.directory)
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.listing(["--written"])
+        return {"code": code, "lines": out.getvalue().splitlines(), "problems": err.getvalue()}
+    ctx.attempt(listed)
+
+
+NAMES = {"SustenautTest/rec-x-1": "o/r", "rec-x-1": "r", "SustenautTest": "o"}
+
+
+@when(parsers.parse('I map "{text}" as {where}, the names being o/r for "SustenautTest/rec-x-1"'))
+def map_names(ctx, text, where):
+    from pubtest import names
+    how = {"a run's argument": names.to_real, "a written file": names.to_real_file,
+           "what is read back": names.to_scenario}[where]
+    ctx.attempt(lambda: how(text, NAMES))
+
+
+@when(parsers.parse('I read back as JSON the file written while recording, the names being o/r for '
+                    '"SustenautTest/rec-x-1":'))
+def map_file(ctx, docstring):
+    from pubtest import names
+    ctx.attempt(lambda: json.loads(names.to_real_file(docstring + "\n", NAMES)))
+
+
+@when(parsers.parse('I check the arguments "{args}", the names being o/r for "SustenautTest/rec-x-1"'))
+def check_args(ctx, args):
+    from pubtest import names
+    ctx.attempt(lambda: names.bare_in_args(args.split(), NAMES))
 
 
 @when(parsers.re(r"I list the declared programs of (?P<given>.+)"))

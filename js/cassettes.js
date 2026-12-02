@@ -17,6 +17,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { byCodeUnit, onPath } from "./core.js";
+import { made as madeCalls } from "./made.js";
+import { recorded } from "./names.js";
 import { declared as declaredPrograms, GH, link, NAMES, privateDir, recorderToken, recordingEnvironment, SHARED, testOrg, without } from "./shims.js";
 
 export const RECORD = "PUBTEST_RECORD";
@@ -301,7 +303,10 @@ export class Tape {
     this.path = pathFor(scenario, found);
     this.borrowed = null;
     for (const tag of tags) if (tag.startsWith("@cassette:")) this.borrow(tag.slice(10).replace(/^"|"$/g, ""));
-    this.clock = new Clock(!found.recording || this.borrowed !== null);
+    // A cassette written by hand, for what the test org can't hold, is replayed even while
+    // recording: no recording overwrites or deletes it.
+    this.written = written(this.path);
+    this.clock = new Clock(!this.records);
     Object.assign(this, { requests: [], errors: [], names: {}, cassette: null, recorder: null, failed: false });
     this.work = fs.mkdtempSync(path.join(os.tmpdir(), "pubtest-cassette-"));
     this.report = path.join(this.work, "report.jsonl");
@@ -310,7 +315,36 @@ export class Tape {
     const inner = { fetch: (url, init) => this.#inner(url, init), run: (request, timeout) => this.#runInner(request, timeout) };
     this.faulty = new t.Faulty(inner, [], { advance: this.clock.advance, shared: new t.Shared(this.sharedDir) });
     this.savedEnv = {};
-    if (!found.recording || this.borrowed !== null) this.#replayedNames();
+    if (!this.records) this.#replayedNames();
+  }
+
+  // Whether this scenario records: in record mode, and not on another's cassette nor one
+  // written by hand.
+  get records() {
+    return this.settings.recording && this.borrowed === null && !this.written;
+  }
+
+  // What the scenario's code asked, counted from its cassette (made.js): its and its
+  // programs' recordings, or the recorded calls they used.
+  made() {
+    const methods = this.t.programHttp ? (argv) => this.t.programHttp(argv)?.[0] ?? null : null;
+    if (this.records) {
+      const own = this.recorder ? this.recorder.recording().calls : [];
+      const childFile = path.join(this.work, "child.json");
+      const programs = fs.existsSync(childFile) ? JSON.parse(fs.readFileSync(childFile, "utf8")).current?.calls ?? [] : [];
+      return madeCalls([...programs, ...own], methods);
+    }
+    let cassette;
+    try {
+      cassette = this.#loaded();
+    } catch (err) {
+      if (err instanceof this.t.NoSnapshot) return [];
+      throw err;
+    }
+    const used = new Set(cassette.calls.flatMap((c, i) => (c.used ? [i] : [])));
+    const mine = this.borrowed ?? this.path;
+    for (const child of this.children()) if (child.cassette === mine) for (const i of child.used ?? []) used.add(i);
+    return madeCalls(cassette.calls.flatMap((c, i) => (used.has(i) ? [{ kind: c.kind, plugin: c.plugin, operation: c.operation, request: c.request }] : [])), methods);
   }
 
   /** Replay another scenario's cassette: selector names it ("FILE: TITLE", or a TITLE of
@@ -356,7 +390,7 @@ export class Tape {
     const other = Object.keys(this.organisations).find((n) => n !== name);
     if (other) throw new Error(`a scenario's organisation is one, the test org: it is named ${other} already`);
     let real = name;
-    if (this.settings.recording && this.borrowed === null) {
+    if (this.records) {
       real = testOrg();
       const given = JSON.parse(process.env[NAMES] || "{}");
       if ((given[real] ?? name) !== name) throw new Error(`the test org is named ${given[real]} in this scenario, by its repositories`);
@@ -369,7 +403,7 @@ export class Tape {
   /** The names a test customer gave: made by its setup when recording, read back from
    * the cassette in replay. */
   async namesOf(customer) {
-    if (!(customer in this.names) && this.settings.recording && this.borrowed === null) {
+    if (!(customer in this.names) && this.records) {
       const found = this.customers[customer];
       if (!found) throw new Error(`no test customer ${customer}: register(api, { customers: [...] }) names it`);
       this.names[customer] = { ...((await found.setup?.(this)) ?? {}) };
@@ -401,7 +435,7 @@ export class Tape {
 
   // The recorder in record mode, null in replay.
   #recording() {
-    if (!this.settings.recording || this.borrowed !== null) return null;
+    if (!this.records) return null;
     this.recorder ??= new this.t.Recorder(this.#network(), path.join(this.work, "child.json"), { scenario: this.scenario.id, consumer: this.consumer, clock: this.clock.now, shared: new this.t.Shared(this.sharedDir) });
     return this.recorder;
   }
@@ -464,7 +498,7 @@ export class Tape {
       clock();
     };
     let env = { [CASSETTE]: this.borrowed ?? this.path, [REPORT]: this.report };
-    if (this.settings.recording && this.borrowed === null) {
+    if (this.records) {
       // A program records into a file of its own, which the scenario takes as its
       // recording when it makes no calls itself.
       env = { [CASSETTE]: path.join(this.work, "child.json"), [CASSETTES]: fs.realpathSync(this.work), [REPORT]: this.report };
@@ -480,12 +514,12 @@ export class Tape {
   // The shims of the programs the repository declares, first on PATH, and what gh and git
   // are given.
   async #beginPrograms() {
-    if (this.settings.recording && this.borrowed === null) this.consumer = consumer(this.settings.root); // by git, not its shim
+    if (this.records) this.consumer = consumer(this.settings.root); // by git, not its shim
     const names = declaredPrograms(this.settings.root, this.t.PROGRAMS);
     if (!names.length) return;
     if (names.includes("gh") || names.includes("git")) {
       for (const [k, v] of Object.entries(GH)) this.#set(k, v);
-      if (this.settings.recording && this.borrowed === null) {
+      if (this.records) {
         const token = await recorderToken(this.#network());
         for (const [k, v] of Object.entries(recordingEnvironment(this.work, token, process.env))) this.#set(k, v);
       }
@@ -513,7 +547,7 @@ export class Tape {
    * faults them. Returns what fails it: every problem, a failed cleanup's among them. */
   async end(close) {
     const problems = [];
-    const own = this.settings.recording && this.borrowed === null;
+    const own = this.records;
     try {
       this.restore?.();
       this.restore = null;
@@ -556,6 +590,7 @@ export class Tape {
 
   #check() {
     const problems = this.failed ? [] : [...new Set(this.errors)];
+    if (this.written) problems.push(...uncited(this.path));
     const children = this.children();
     const missed = children.reduce((n, c) => n + Math.max(0, (c.sent ?? 0) - (c.answered ?? 0)), 0);
     if (missed && !this.failed) problems.push(`${missed} call${missed !== 1 ? "s" : ""} a program made had no recording in ${this.scenario.id}: record it (\`pubtest record "${this.scenario.id}"\`)`);
@@ -612,7 +647,7 @@ export class Tape {
 
   #plan(problems) {
     let reason = null;
-    if (this.borrowed === null) {
+    if (this.borrowed === null && !this.written) { // a written cassette is never recorded
       if (this.errors.some((e) => e.startsWith("no cassette for"))) reason = "it has no cassette";
       else if (problems.length) reason = "it no longer fits its cassette";
       else if (fs.existsSync(this.path)) {
@@ -630,6 +665,30 @@ export class Tape {
 
 // A call of the scenario's own, after the first before, whose request one of those makes
 // too: which of the two a replay meets first is not recorded.
+// Whether a cassette was written by hand ("source": "written" in its recorded), for a
+// GitHub fact the test org can't hold.
+export function written(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8")).current?.recorded?.source === "written";
+  } catch {
+    return false;
+  }
+}
+
+// A written cassette's answers that cite nothing: each says where it is from, GitHub's docs
+// (a URL) or behaviour observed (and when).
+export function uncited(file) {
+  const calls = JSON.parse(fs.readFileSync(file, "utf8")).current?.calls ?? [];
+  const bare = calls.flatMap((c, i) => (String(c.cites ?? "").trim() ? [] : [i]));
+  return bare.length ? [`${path.basename(file)} is written by hand, and its call${bare.length !== 1 ? "s" : ""} ${bare.join(", ")} cite nothing: each written answer says where it is from (a docs URL, or behaviour observed and when)`] : [];
+}
+
+// INTEGRATIONS_NAMES while the scenario records (names.js); null otherwise.
+export function recordingNames(world) {
+  const tape = world?.tape;
+  return tape?.records ? recorded() : null;
+}
+
 function madeTwice(calls, before) {
   const asked = (c) => JSON.stringify([c.plugin, c.operation, c.request]);
   const programs = new Set(calls.slice(0, before).map(asked));

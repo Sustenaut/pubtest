@@ -287,6 +287,9 @@ cassette.
 | `Given the cassette of "SCENARIO"` | the scenario replays another's cassette ("FILE.feature: TITLE", or a TITLE of this feature's), as a fault scenario does over the recording of the scenario it breaks. It never records, and its unused calls are not checked. The tag `@cassette:STEM/SLUG`, the other's cassette path without `.json`, does the same: a tag holds no space |
 | `Then the Caller slept N seconds` | the Callers waited N seconds between tries, in all (N may have a fraction) |
 | `Then "NAME" was called N times` | calls to NAME, each try counted |
+| `Then the "NAME" integration was asked "METHOD PATH" N times` | the scenario's code asked NAME that N times: PATH without its query, a pattern in which `*` is anything; each page of a listing is a call |
+| `Then the "NAME" integration was asked "METHOD PATH" once with:` + docstring | it was asked that once, and its body holds the docstring's JSON (an object's keys, a list's items, anything else equal); a form body is refused, as no JSON says it |
+| `Then the "NAME" integration wrote nothing` | no call to NAME was other than a GET or HEAD; a program run whose row declares no HTTP method is refused, naming its operation |
 
 The clock: in replay a scenario's Callers sleep on its clock, which moves on
 and never waits, as `Faulty`'s slow answers move it, and their jitter is half
@@ -294,6 +297,15 @@ its range, so a call tried four times waits 0.5 + 1 + 2 seconds. Every
 `Caller` given no clock, sleep or jitter of its own uses these (integrations'
 `use_clock()`, `useClock()`), whenever it was made. In record mode a sleep
 waits.
+
+The last three count the scenario's calls from its cassette, the same in both modes:
+recording, what it and the programs it ran recorded; replaying, the recorded calls they
+used. integrations' GitHub read-backs (`Then the GitHub repository "o/r" is now:`, the
+`github.repo-ops` `test-assert` operation) are the scenario's own checks, and never counted.
+A `gh api` run is its METHOD PATH, as a fault matches it; another program run is the method
+its program row declares (integrations' `program_http`). In code: `asked(ctx, NAME, "METHOD
+PATH")` gives the calls, each with its method, path and body, and `wrote_nothing(ctx, NAME)`
+(`asked`, `wroteNothing` in Node) checks the last; both are in `pubtest.steps.integrations`.
 
 ### Secrets
 
@@ -483,6 +495,26 @@ makes no call is never out of date. With no data repository it prints the
 `--create-data-repo` runs it, then commits the repository's README,
 `pubrules.json` (`{"kind": "content"}`) and `integrations.json` (excluding
 everything) and pushes them.
+
+**A scenario's names while recording.** A repository a step makes in the test org has a
+`rec-*` name there, which INTEGRATIONS_NAMES maps to the scenario's (`o/r`). While
+recording, and only then, what the scenario runs, writes and sets says the test org's names:
+an `o/r` slug and the org are replaced as whole tokens anywhere in a run's arguments (and
+its input), a file a step writes, and a variable it sets; a repository's bare name (`r`)
+only where it is a whole JSON string or key in a written file, never in arguments, where it
+could be any word. A run whose arguments still hold a bare name as a whole token fails,
+naming it: give its owner, `o/r`. What it reads back (a run's stdout and stderr, a file a
+Then reads) says the scenario's names again. pubtest can't tell a bare name used as
+something else in a JSON file, so a scenario must not use a repository's bare name for
+anything else.
+
+**Cassettes written by hand.** A GitHub fact the test org can't hold is answered by a
+cassette written by hand: `"source": "written"` in its `current.recorded` (where a
+recording has its consumer and integrations release), and a `"cites"` on each call, the
+GitHub docs URL or the behaviour observed and when. A recording replays it, and never
+overwrites or deletes it (`pubtest record` says it kept it); a replay fails a call that
+cites nothing. `pubtest cassettes --written` lists the scenarios such cassettes answer,
+which are unproven against GitHub, with what each cites, and exits 1 when one cites nothing.
 
 **Recording a branch.** `pubtest record-branch` records a branch, checks the
 recordings, asks, and pushes them to the data repository. It is in the Python

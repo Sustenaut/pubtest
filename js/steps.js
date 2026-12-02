@@ -6,7 +6,9 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { binVar, Context, deepEqual, dig, filesIn, includes, isEmpty, matches, onPath, repository, Result, same, show, split, yamlDocuments } from "./core.js";
-import { NEVER, Tape, fromPickle, fromQuickpickle, liveNetwork, matchesName, selected, settings, standInOnly, startSession, supportHash, textHash, transports } from "./cassettes.js";
+import { NEVER, Tape, fromPickle, fromQuickpickle, liveNetwork, matchesName, recordingNames, selected, settings, standInOnly, startSession, supportHash, textHash, transports } from "./cassettes.js";
+import { asked as askedOf, of, shown as shownCall, subset, wrote } from "./made.js";
+import { bareInArgs, toReal, toRealFile, toScenario } from "./names.js";
 
 const BASIC = ["sh", "bash", "env", "cat", "echo", "printf", "mkdir", "rm", "cp", "mv", "chmod", "ls", "sed",
   "grep", "head", "tail", "tr", "cut", "sort", "uniq", "wc", "dirname", "basename", "mktemp", "date",
@@ -285,7 +287,14 @@ function gitIn(ctx, cwd, ...args) {
 }
 
 function runCommand(ctx, command, input) {
-  const argv = split(command);
+  const recording = recordingNames(ctx);
+  let argv = split(command);
+  if (recording) { // the scenario's names, as the test org's (names.js)
+    const left = bareInArgs(argv, recording);
+    check(left === null, `"${command}" holds the repository name "${left}" alone, which recording can't tell from any other word: give its owner too, o/r`);
+    argv = argv.map((w) => toReal(w, recording));
+    if (input !== undefined) input = toReal(input, recording);
+  }
   argv[0] = ctx.programs[argv[0]] ?? argv[0];
   ctx.acting();
   const done = spawnSync(argv[0], argv.slice(1), {
@@ -295,7 +304,8 @@ function runCommand(ctx, command, input) {
   if (done.error) {
     return ctx.ran(new Result({ code: 127, stderr: String(done.error.message), argv }));
   }
-  return ctx.ran(new Result({ code: done.status ?? 1, stdout: done.stdout, stderr: done.stderr, argv }));
+  const [stdout, stderr] = recording ? [toScenario(done.stdout, recording), toScenario(done.stderr, recording)] : [done.stdout, done.stderr];
+  return ctx.ran(new Result({ code: done.status ?? 1, stdout, stderr, argv }));
 }
 
 async function send(ctx, method, p, body, type) {
@@ -427,7 +437,10 @@ export const STEPS = [
   }],
 
   // The environment
-  ["Given", "the environment sets {string} to {string}", (ctx, n, v) => setEnv(ctx, n, v)],
+  ["Given", "the environment sets {string} to {string}", (ctx, n, v) => {
+    const recording = recordingNames(ctx);
+    setEnv(ctx, n, recording ? toReal(v, recording) : v);
+  }],
   ["Given", "the environment does not set {string}", (ctx, n) => setEnv(ctx, n, undefined)],
 
   // Programs
@@ -586,6 +599,28 @@ export const STEPS = [
   ["Given", "the {string} integration answers with what is not JSON", (ctx, n) => tape(ctx).fault(n, "malformed")],
   ["Given", "the cassette of {string}", (ctx, scenario) => tape(ctx).borrow(scenario)],
   ["Then", "the Caller slept {float} seconds", (ctx, n) => { const got = tape(ctx).clock.slept; check(Math.abs(got - n) < 1e-9, `the Caller slept ${got} seconds`); }],
+  ["Then", "the {string} integration was asked {string} {int} times", (ctx, n, request, k) => {
+    const found = integrationAsked(ctx, n, request);
+    check(found.length === k, `${n} was asked ${request} ${found.length} times: ${tape(ctx).made().filter((c) => of(n, c.plugin)).map(shownCall).join("; ")}`);
+  }],
+  ["Then", "the {string} integration was asked {string} once with:", (ctx, n, request, doc) => {
+    // The docstring is JSON the body holds: an object's keys, a list's items, anything else equal.
+    const found = integrationAsked(ctx, n, request);
+    check(found.length === 1, `${n} was asked ${request} ${found.length} times`);
+    const body = found[0].body;
+    check(body === null || ["json", "text"].includes(body[0]), `${n}'s ${request} sent a ${body?.[0]} body, which is not JSON: say what it sent another way`);
+    let got = body?.[0] === "json" ? body[1] : null;
+    if (body?.[0] === "text") {
+      try {
+        got = JSON.parse(body[1]);
+      } catch {
+        check(false, `${n}'s ${request} sent text that is not JSON: ${body[1].slice(0, 200)}`);
+      }
+    }
+    const want = JSON.parse(doc);
+    check(subset(want, got), `${n}'s ${request} sent ${show(got)}, which does not hold ${show(want)}`);
+  }],
+  ["Then", "the {string} integration wrote nothing", (ctx, n) => wroteNothing(ctx, n)],
   ["Then", "{string} was called {int} times", (ctx, n, k) => {
     // Each try counts: a call tried three times was called three times.
     const made = tape(ctx).requests.filter((p) => matchesName(n, p));
@@ -620,6 +655,8 @@ export const STEPS = [
 ];
 
 function write(ctx, p, t) {
+  const recording = recordingNames(ctx);
+  if (recording) t = toRealFile(t, recording); // the scenario's names, as the test org's
   const target = at(ctx, p);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, t);
@@ -628,7 +665,23 @@ function write(ctx, p, t) {
 function text(ctx, p) {
   const target = at(ctx, p);
   check(fs.existsSync(target), `there is no ${p}`);
-  return fs.readFileSync(target, "utf8");
+  const recording = recordingNames(ctx);
+  const found = fs.readFileSync(target, "utf8");
+  return recording ? toScenario(found, recording) : found;
+}
+
+// The calls to plugin (or a prefix of plugins) that were "METHOD PATH" (PATH without its
+// query, * anything), each with its method, path and body: from the scenario's cassette, in
+// both modes, its GitHub read-backs (test-assert) left out.
+export function integrationAsked(ctx, plugin, request) {
+  return askedOf(tape(ctx).made(), plugin, request);
+}
+
+// That the calls to plugin wrote nothing: none was other than a GET or HEAD. A program run
+// that declares no HTTP method is refused, naming its operation.
+export function wroteNothing(ctx, plugin) {
+  const writes = wrote(tape(ctx).made(), plugin);
+  check(!writes.length, `the ${plugin} integration wrote: ${writes.join("; ")}`);
 }
 
 function arity(expression) {
