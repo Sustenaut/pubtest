@@ -303,6 +303,12 @@ def map_file(ctx, docstring):
     ctx.attempt(lambda: json.loads(names.to_real_file(docstring + "\n", NAMES)))
 
 
+@when(parsers.parse('I map the file written while recording, the names being o/r for "SustenautTest/rec-x-1":'))
+def map_file_text(ctx, docstring):
+    from pubtest import names
+    ctx.attempt(lambda: names.to_real_file(docstring + "\n", NAMES).removesuffix("\n"))
+
+
 @when(parsers.parse('I check the arguments "{args}", the names being o/r for "SustenautTest/rec-x-1"'))
 def check_args(ctx, args):
     from pubtest import names

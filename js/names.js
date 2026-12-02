@@ -48,18 +48,18 @@ export function toRealFile(text, names = recorded()) {
   const mapped = toReal(text, names);
   const bare = parts(names)[1];
   if (!Object.keys(bare).length) return mapped;
-  let data;
   try {
-    data = JSON.parse(mapped);
+    JSON.parse(mapped);
   } catch {
     return mapped;
   }
-  const walk = (v) => {
-    if (Array.isArray(v)) return v.map(walk);
-    if (v !== null && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [bare[k] ?? k, walk(x)]));
-    return typeof v === "string" ? (bare[v] ?? v) : v;
-  };
-  return JSON.stringify(walk(data), null, mapped.trim().includes("\n") ? 2 : undefined) + (text.endsWith("\n") ? "\n" : "");
+  // Each JSON string token in place, whatever its place (a key or a value): one whose value
+  // is a bare name is written as the real one, and every other byte is as it was, so a
+  // hand-formatted file reads the same recording and replaying.
+  return mapped.replace(/"(?:[^"\\]|\\.)*"/g, (token) => {
+    const value = JSON.parse(token);
+    return Object.hasOwn(bare, value) ? JSON.stringify(bare[value]) : token;
+  });
 }
 
 // What was read back, each real name as the scenario's, whole tokens.

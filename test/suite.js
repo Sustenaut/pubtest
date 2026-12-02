@@ -155,6 +155,9 @@ export function suite(define) {
   define("When", "I read back as JSON the file written while recording, the names being o\\/r for {string}:", function (real, doc) {
     return this.attempt(() => JSON.parse(toRealFile(`${doc}\n`, NAMES)));
   });
+  define("When", "I map the file written while recording, the names being o\\/r for {string}:", function (real, doc) {
+    return this.attempt(() => toRealFile(`${doc}\n`, NAMES).replace(/\n$/, ""));
+  });
   define("When", "I check the arguments {string}, the names being o\\/r for {string}", function (args, real) {
     return this.attempt(() => bareInArgs(args.split(" "), NAMES));
   });

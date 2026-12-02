@@ -16,6 +16,8 @@ Feature: What a scenario's code asked an integration, and the names it says whil
         "request": {"method": "GET", "url": "https://api.github.com/repos/o/r/actions/variables/A", "body": null}},
        {"kind": "program", "plugin": "github.repo-ops", "operation": "settings-write",
         "request": {"argv": ["gh", "api", "-X", "PUT", "repos/o/r/topics", "-f", "names=a", "-F", "n=2"], "input": null}},
+       {"kind": "program", "plugin": "github.repo-ops", "operation": "settings-write",
+        "request": {"argv": ["gh", "api", "--input", "labels.json", "repos/o/r/labels"], "input": null}},
        {"kind": "program", "plugin": "github.repo-ops", "operation": "repo-read",
         "request": {"argv": ["gh", "repo", "view"], "input": null}},
        {"kind": "http", "plugin": "slack.post", "operation": "post",
@@ -34,6 +36,8 @@ Feature: What a scenario's code asked an integration, and the names it says whil
       | github              | GET /repos/o/r/actions/variables/A | 0     |
       | github.repo-ops     | PUT /repos/o/*/topics             | 1     |
       | github              | GET /repos/*                      | 1     |
+      | github              | POST /repos/o/r/labels            | 1     |
+      | github              | GET /repos/o/r/labels             | 0     |
 
   Scenario: A request asked with a query is refused
     When I count the calls to "github" that were "POST /repos/o/r/dispatches?x=1"
@@ -57,7 +61,7 @@ Feature: What a scenario's code asked an integration, and the names it says whil
     When I ask what the calls to "github" wrote
     Then the result is:
       """
-      ["POST /repos/o/r/dispatches", "PUT /repos/o/r/topics"]
+      ["POST /repos/o/r/dispatches", "PUT /repos/o/r/topics", "POST /repos/o/r/labels"]
       """
 
   Scenario: A program run that declares no method is refused when writes are counted, naming its operation
@@ -83,6 +87,24 @@ Feature: What a scenario's code asked an integration, and the names it says whil
     Then the result is:
       """
       {"repo": "rec-x-1", "rec-x-1": 1, "x": "SustenautTest/rec-x-1", "about": "r is a repo"}
+      """
+
+  Scenario: A JSON file written while recording keeps its every other byte: its spacing, its order, its escapes
+    When I map the file written while recording, the names being o/r for "SustenautTest/rec-x-1":
+      """
+      {
+        "kind" :   "utility",
+        "repos": [ "r",  "other" ],
+        "r":     {"note": "say \"r\" here"}
+      }
+      """
+    Then the result is:
+      """
+      {
+        "kind" :   "utility",
+        "repos": [ "rec-x-1",  "other" ],
+        "rec-x-1":     {"note": "say \"r\" here"}
+      }
       """
 
   Scenario: A run whose arguments hold a repository's bare name is refused, naming it

@@ -8,7 +8,7 @@ const READS = new Set(["GET", "HEAD"]);
 const VALUED = new Set(["-X", "--method", "-H", "--header", "-f", "--raw-field", "-F", "--field", "--input", "-q", "--jq", "-t", "--template", "--hostname", "-p", "--preview", "--cache"]);
 
 // A gh -F field's value: true, false, null and numbers as JSON; the rest text.
-const typed = (text) => (["true", "false", "null"].includes(text) || /^-?\d+(\.\d+)?$/.test(text) ? JSON.parse(text) : text);
+const typed = (text) => (["true", "false", "null"].includes(text) || (text.trim() === text && text !== "" && Number.isFinite(Number(text)) && !/[^\d.-]/.test(text)) ? JSON.parse(text) : text);
 
 // A gh api run's method, path and fields; null for another run.
 function ghApi(argv) {
@@ -16,6 +16,7 @@ function ghApi(argv) {
   let method = null;
   let path = null;
   let fields = {};
+  let given = false; // --input: a body from a file or standard input, which makes it a POST as fields do
   for (let i = 2; i < argv.length; i++) {
     const word = argv[i];
     const long = word.startsWith("--");
@@ -26,6 +27,7 @@ function ghApi(argv) {
     const takes = VALUED.has(option);
     if (takes && value === null) value = argv[++i] ?? "";
     if (option === "-X" || option === "--method") method = value.toUpperCase();
+    else if (option === "--input") given = true;
     else if (["-f", "--raw-field", "-F", "--field"].includes(option)) {
       const eq = value.indexOf("=");
       const [key, text] = eq < 0 ? [value, ""] : [value.slice(0, eq), value.slice(eq + 1)];
@@ -33,9 +35,9 @@ function ghApi(argv) {
     } else if (!takes && !word.startsWith("-") && path === null) path = word;
   }
   path = `/${(path ?? "").replace(/^https?:\/\/[^/]+/, "").split("?")[0].replace(/^\/+/, "")}`;
-  if (path.replace(/\/+$/, "") === "/graphql") method ??= "POST";
+  if (path === "/graphql" || path === "/graphql/") method ??= "POST";
   if (!Object.keys(fields).length) fields = null;
-  return [method ?? (fields ? "POST" : "GET"), path, fields];
+  return [method ?? (fields || given ? "POST" : "GET"), path, fields];
 }
 
 // A recorded body as ["json", value], ["text", text] or ["form", text]; null for none.
@@ -57,7 +59,7 @@ export function call(entry, methods = null) {
     if (api) return { ...out, method: api[0], path: api[1], body: bodyOf(request.input) ?? (api[2] ? ["json", api[2]] : null), argv };
     return { ...out, method: methods ? methods(argv) : null, path: null, body: bodyOf(request.input), argv };
   }
-  const url = new URL(request.url ?? "http://x/");
+  const url = new URL(request.url ?? "https://x/");
   const headers = Object.fromEntries(Object.entries(request.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
   let body = bodyOf(request.body);
   if (body && String(headers["content-type"] ?? "").includes("application/x-www-form-urlencoded")) body = ["form", body[1]];

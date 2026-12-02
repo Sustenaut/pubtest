@@ -500,13 +500,15 @@ everything) and pushes them.
 `rec-*` name there, which INTEGRATIONS_NAMES maps to the scenario's (`o/r`). While
 recording, and only then, what the scenario runs, writes and sets says the test org's names:
 an `o/r` slug and the org are replaced as whole tokens anywhere in a run's arguments (and
-its input), a file a step writes, and a variable it sets; a repository's bare name (`r`)
+its input), a file a step writes, and a variable it sets (so an org the scenario calls `o`
+catches a lone `o` there too: give the org a name no other word in those has); a repository's bare name (`r`)
 only where it is a whole JSON string or key in a written file, never in arguments, where it
 could be any word. A run whose arguments still hold a bare name as a whole token fails,
 naming it: give its owner, `o/r`. What it reads back (a run's stdout and stderr, a file a
 Then reads) says the scenario's names again. pubtest can't tell a bare name used as
 something else in a JSON file, so a scenario must not use a repository's bare name for
-anything else.
+anything else. A JSON file keeps every other byte: only its string tokens that are a bare
+name change, so a hand-formatted file reads the same recording and replaying.
 
 **Cassettes written by hand.** A GitHub fact the test org can't hold is answered by a
 cassette written by hand: `"source": "written"` in its `current.recorded` (where a

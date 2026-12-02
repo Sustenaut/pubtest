@@ -25,6 +25,7 @@ def _gh_api(argv: list[str]) -> tuple[str, str, Any] | None:
         return None
     method = path = None
     fields: dict[str, Any] = {}
+    given = False  # --input: a body from a file or standard input, which makes it a POST as fields do
     words = iter(argv[2:])
     for word in words:
         option, equals, value = word.partition("=") if word.startswith("--") else (word, "", "")
@@ -40,14 +41,14 @@ def _gh_api(argv: list[str]) -> tuple[str, str, Any] | None:
             key, _, text = value.partition("=")
             fields[key] = _typed(text) if option in ("-F", "--field") else text
         elif option == "--input":
-            fields = fields or {}
+            given = True
         elif not takes and not word.startswith("-") and path is None:
             path = word
     path = re.sub(r"^https?://[^/]+", "", path or "")
     path = "/" + path.partition("?")[0].lstrip("/")
     if path.rstrip("/") == "/graphql":
         method = method or "POST"
-    return method or ("POST" if fields else "GET"), path, fields or None
+    return method or ("POST" if fields or given else "GET"), path, fields or None
 
 
 def _typed(text: str) -> Any:

@@ -245,7 +245,7 @@ export async function record(argv) {
 // The cassettes written by hand ("source": "written"), with their scenarios.
 export function writtenOnes(found) {
   if (!fs.existsSync(found.cassettes)) return [];
-  return walk(found.cassettes).sort().filter((f) => written(f)).map((f) => [f, JSON.parse(fs.readFileSync(f, "utf8")).scenario ?? path.basename(f, ".json")]);
+  return walk(found.cassettes).sort(byCodeUnit).filter((f) => written(f)).map((f) => [f, JSON.parse(fs.readFileSync(f, "utf8")).scenario ?? path.basename(f, ".json")]);
 }
 
 // pubtest cassettes --written: the scenarios whose cassettes are written by hand, so
@@ -256,7 +256,7 @@ export async function listing(argv) {
   let bad = 0;
   for (const [file, scenario] of writtenOnes(found)) {
     const calls = JSON.parse(fs.readFileSync(file, "utf8")).current?.calls ?? [];
-    const cites = [...new Set(calls.map((c) => String(c.cites ?? "").trim()).filter(Boolean))].sort();
+    const cites = [...new Set(calls.map((c) => String(c.cites ?? "").trim()).filter(Boolean))].sort(byCodeUnit);
     console.log(`${scenario}: ${calls.length} call${calls.length !== 1 ? "s" : ""} written by hand, citing ${cites.join("; ") || "nothing"}`);
     for (const problem of uncited(file)) {
       console.error(`  ${problem}`);

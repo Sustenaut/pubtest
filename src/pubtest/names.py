@@ -17,6 +17,8 @@ import re
 from typing import Any
 
 NAMES = "INTEGRATIONS_NAMES"
+# A JSON string token: a quote, any characters but a quote or backslash or an escape, a quote.
+STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
 
 
 def recorded() -> dict[str, str]:
@@ -66,18 +68,17 @@ def to_real_file(text: str, names: dict[str, str] | None = None) -> str:
     if not bare:
         return text
     try:
-        data = json.loads(text)
+        json.loads(text)
     except ValueError:
         return text
 
-    def swap(value: Any) -> Any:
-        if isinstance(value, dict):
-            return {bare.get(k, k): swap(v) for k, v in value.items()}
-        if isinstance(value, list):
-            return [swap(v) for v in value]
-        return bare.get(value, value) if isinstance(value, str) else value
-    shaped = {"indent": 2} if "\n" in text.strip() else {"separators": (",", ":")}
-    return json.dumps(swap(data), ensure_ascii=False, **shaped) + ("\n" if text.endswith("\n") else "")
+    # Each JSON string token in place, whatever its place (a key or a value): one whose
+    # value is a bare name is written as the real one, and every other byte is as it was,
+    # so a hand-formatted file reads the same recording and replaying.
+    def swap(found: re.Match) -> str:
+        value = json.loads(found.group(0))
+        return json.dumps(bare[value], ensure_ascii=False) if value in bare else found.group(0)
+    return STRING.sub(swap, text)
 
 
 def to_scenario(text: str, names: dict[str, str] | None = None) -> str:
