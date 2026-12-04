@@ -31,5 +31,6 @@
         "name": "pub-signing-key-pubtest"
       }
     }
-  ]
+  ],
+  "wheel": {"pypi": true}
 }
