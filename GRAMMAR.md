@@ -563,7 +563,10 @@ whose code you trust. In order:
    release honours. The recording gets the recorder app's credentials
    (`GITHUB_TEST_RECORDER_*`) where they are set here, else from `./with-secrets`, and
    never this machine's own `GH_TOKEN` or `GITHUB_TOKEN`. The output is also in `<git directory>/pubtest/record.log`,
-   mode 600. A recording that fails ends the run with its exit status.
+   mode 600. A recording that fails ends the run with its exit status. Where
+   both suites record, a Python suite that finds no scenarios of its own
+   (pytest's exit 5, as where tests/ holds only pubrules' Python tooling) has
+   nothing to record, and the run goes on.
 7. Every file a push would send, in any commit not pushed, is checked: the test
    org's name (`INTEGRATIONS_TEST_ORG`, else `SustenautTest`), a test
    repository's (`rec-<repo>-`), private keys, GitHub tokens, JWTs,

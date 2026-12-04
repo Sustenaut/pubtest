@@ -140,6 +140,38 @@ Feature: Recording a branch, from any checkout of its repository
       Then it succeeds
       And the suite ran 2 times
 
+    Scenario: A Python suite with no scenarios of its own leaves the Node suite's recordings to push
+      Given the branch "feat/x" has the file "tests/requirements.lock" holding:
+        """
+        pubint @ https://example.org/i.whl
+        pubtestrules==0.4.2
+        """
+      And the Python suite has none of the scenarios
+      When I run "pubtest record-branch feat/x" with the input:
+        """
+        y
+        """
+      Then it succeeds
+      And the suite ran 2 times
+      And it prints "== python: no scenarios of its own, so nothing to record"
+      And GitHub has the recording "f/one.json"
+
+    Scenario: A Python suite alone that has no scenarios is a failed recording
+      Given the branch "feat/x" has the file "pubrules.json" holding:
+        """
+        {"ci": {"language": "python"}, "pubtest": {"cassettes": true}}
+        """
+      And the branch "feat/x" has the file "tests/requirements.lock" holding:
+        """
+        pubint==1
+        pubtestrules==1
+        """
+      And the Python suite has none of the scenarios
+      When I run "pubtest record-branch feat/x"
+      Then the exit code is 5
+      And stderr mentions "the recording failed (exit 5); nothing was pushed"
+      And GitHub has no recording "f/one.json"
+
     Scenario Outline: The language pubrules.json names is the one that records, as pubtest record does
       Given the branch "feat/x" has the file "pubrules.json" holding:
         """

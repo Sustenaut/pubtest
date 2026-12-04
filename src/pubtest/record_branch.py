@@ -540,8 +540,11 @@ def record(at: Checkout, lock: int, branch: str, scenarios: list[str], env_file:
             for suite, program in programs:
                 say(f"== Recording {suite} (the output is also in {at.log})")
                 code = run.stream(["./with-secrets", str(program), "record", *(scenarios or ["--all"])], tree, env)
-                # pytest's 5 is no scenario of its own: the ones asked for are the other suite's.
-                if code and not (code == 5 and suite == "python" and scenarios and len(programs) > 1):
+                # pytest's 5 is no scenario of its own: the ones asked for, or all there are, are
+                # the other suite's, as where tests/ holds only pubrules' Python tooling.
+                if code == 5 and suite == "python" and len(programs) > 1:
+                    say("== python: no scenarios of its own, so nothing to record")
+                elif code:
                     raise Stop(f"the recording failed (exit {code}); nothing was pushed. Its output is in {at.log}",
                                code)
         finally:
