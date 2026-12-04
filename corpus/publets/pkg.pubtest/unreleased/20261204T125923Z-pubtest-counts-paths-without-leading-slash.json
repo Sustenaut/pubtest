@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "Counting a scenario's calls (\"I count the calls to ... that were METHOD PATH\", made.asked) takes the path with or without its leading /, as gh api writes it; a step that asked \"POST repos/o/r/...\" counted nothing, though the call was recorded"
+}

@@ -38,6 +38,8 @@ Feature: What a scenario's code asked an integration, and the names it says whil
       | github              | GET /repos/*                      | 1     |
       | github              | POST /repos/o/r/labels            | 1     |
       | github              | GET /repos/o/r/labels             | 0     |
+      | github              | POST repos/o/r/dispatches         | 1     |
+      | github.repo-ops     | PUT repos/o/*/topics              | 1     |
 
   Scenario: A request asked with a query is refused
     When I count the calls to "github" that were "POST /repos/o/r/dispatches?x=1"

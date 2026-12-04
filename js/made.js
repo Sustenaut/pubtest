@@ -74,12 +74,13 @@ export const of = (name, plugin) => Boolean(plugin) && (plugin === name || plugi
 const pattern = (path) => new RegExp(`^${path.split("*").map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
 
 // The calls to NAME (a plugin, or a prefix of plugins) that were "METHOD PATH", PATH
-// without its query, a pattern in which * is anything.
+// without its query, a pattern in which * is anything, its leading / optional (as gh api
+// writes it).
 export function asked(calls, name, request) {
   const at = request.trim().indexOf(" ");
   const [method, path] = at < 0 ? [request, ""] : [request.trim().slice(0, at), request.trim().slice(at + 1)];
   if (!path || path.includes("?")) throw new Error(`"${request}" is no request: "METHOD PATH", the path without its query`);
-  const wanted = pattern(path);
+  const wanted = pattern(`/${path.replace(/^\/+/, "")}`);
   return calls.filter((c) => of(name, c.plugin) && c.method === method.toUpperCase() && c.path !== null && wanted.test(c.path));
 }
 
