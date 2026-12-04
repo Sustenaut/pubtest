@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "pubtest record-branch goes on where both suites record and the Python one has no scenarios of its own (pytest's exit 5), as in a Node repository whose tests/ holds only pubrules' Python tooling; before, it called that a failed recording and pushed nothing"
-}
