@@ -536,7 +536,8 @@ whose code you trust. In order:
 1. git, gh (signed in), uv and bws are there (npm and node, make or python3,
    where the branch needs them). The checkout's origin says OWNER/REPO.
 2. The Bitwarden token, as `./with-secrets` reads it: `--env`'s file,
-   `PUBTEST_ENV`'s, `BWS_ACCESS_TOKEN`, else the main checkout's `.env`. The
+   `PUBTEST_ENV`'s, `BWS_ACCESS_TOKEN`, else the main checkout's `.env`, else,
+   in a terminal, typed there unseen. The
    file is inside the home directory or the main checkout, links followed, and
    git must ignore it. Only `./with-secrets` gets it, in its environment; no copy
    of the file is made.

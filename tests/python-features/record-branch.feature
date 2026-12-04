@@ -176,6 +176,14 @@ Feature: Recording a branch, from any checkout of its repository
         | the environment sets "Y" to "y" | --env ~/checkouts/elsewhere.env |
         | the environment names the token "canary-7f3e"                 |                           |
 
+    Scenario: With no token anywhere, it asks for it in the terminal, unseen
+      Given the checkout has no .env
+      When I run "pubtest record-branch feat/x" in a terminal, typing "canary-7f3e" for the token and "n" to the push
+      Then it succeeds
+      And it prints "Bitwarden access token (BWS_ACCESS_TOKEN; hidden, and not kept): "
+      And the suite ran "node_modules/.bin/pubtest record --all" in a worktree of "feat/x", with the token "canary-7f3e"
+      And no secret appears in what it produced
+
   Rule: The data repository
 
     Scenario: GitHub's is cloned when there is none here

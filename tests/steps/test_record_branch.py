@@ -9,6 +9,8 @@ import base64
 import fcntl
 import json
 import os
+import pty
+import select
 import shutil
 import signal
 import stat
@@ -563,6 +565,37 @@ def interrupted(world, args, name):
         child.send_signal(signal.SIGINT)
     out, err = child.communicate(timeout=60)
     return world.ctx.ran(Result(code=child.returncode, stdout=out, stderr=err, argv=["pubtest", *args.split()]))
+
+
+@when(phrase('I run "pubtest {args}" in a terminal, typing "{token}" for the token and "{answer}" to the push'),
+      target_fixture="result")
+def in_terminal(world, args, token, answer):
+    world.ctx.acting()
+    program = Path(os.environ["PUBTEST_BIN_DIR"]) / "pubtest"
+    main, terminal = pty.openpty()
+    child = subprocess.Popen([program, *args.split()], stdin=terminal, stdout=terminal, stderr=terminal)
+    os.close(terminal)
+    shown, typed, until = b"", set(), time.monotonic() + 120
+    while time.monotonic() < until:
+        if not select.select([main], [], [], 0.2)[0]:
+            if child.poll() is not None:
+                break
+            continue
+        try:
+            got = os.read(main, 4096)
+        except OSError:  # the terminal's other end is closed: the run is over
+            break
+        if not got:
+            break
+        shown += got
+        for asked, reply in ((b"hidden, and not kept): ", token), (b"Push these recordings? [y/N] ", answer)):
+            if asked in shown and asked not in typed:
+                typed.add(asked)
+                os.write(main, reply.encode() + b"\n")
+    os.close(main)
+    code = child.wait(timeout=60)
+    out = shown.decode(errors="replace").replace("\r\n", "\n")
+    return world.ctx.ran(Result(code=code, stdout=out, stderr="", argv=["pubtest", *args.split()]))
 
 
 @then("the checkout is as it was")

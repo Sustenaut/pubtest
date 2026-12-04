@@ -4,6 +4,7 @@ repository, check them, ask, and push them (GRAMMAR.md, "Recording a branch").
     pubtest record-branch BRANCH                       record every scenario
     pubtest record-branch BRANCH --scenario "FILE: T"  record this one (may repeat)
     pubtest record-branch BRANCH --env PATH            read the Bitwarden token from PATH
+                                                       (with none anywhere, it asks for it)
     pubtest record-branch --push-only                  check, ask and push what is recorded
 
 It is in the Python package only, so it runs before the repository is installed:
@@ -260,11 +261,14 @@ def _remove(at: Checkout, tree: Path) -> None:
 def token(at: Checkout, given: str | None) -> str:
     """The token ./with-secrets reads Bitwarden with, given to it in its environment
     alone, so no copy of the .env is made: --env's file, PUBTEST_ENV's, BWS_ACCESS_TOKEN,
-    or the main checkout's .env."""
+    the main checkout's .env, or, when there is none and this runs in a terminal,
+    typed there unseen."""
     named = given or os.environ.get(ENV)
     if not named and os.environ.get(BITWARDEN_VARIABLE):
         return os.environ[BITWARDEN_VARIABLE]
     path = os.path.realpath(os.path.expanduser(named) if named else at.main / ".env")
+    if not named and not os.path.lexists(path) and sys.stdin.isatty():
+        return ask()
     for base in (os.path.expanduser("~"), str(at.main)):
         text = _read(path, base)
         if text is not None:
@@ -279,6 +283,27 @@ def token(at: Checkout, given: str | None) -> str:
     raise Stop(f"{path} has no line {BITWARDEN_VARIABLE}=...")
 
 
+def ask() -> str:
+    """The token, typed in the terminal without being shown, and kept nowhere."""
+    import termios  # noqa: PLC0415  (POSIX only: the module stays importable elsewhere)
+    fd = sys.stdin.fileno()
+    before = termios.tcgetattr(fd)
+    hidden = before[:]
+    hidden[3] &= ~termios.ECHO
+    # Echo goes off before the prompt shows, so nothing typed after it is shown.
+    termios.tcsetattr(fd, termios.TCSANOW, hidden)
+    try:
+        sys.stderr.write(f"Bitwarden access token ({BITWARDEN_VARIABLE}; hidden, and not kept): ")
+        sys.stderr.flush()
+        value = sys.stdin.readline().strip()
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, before)
+        sys.stderr.write("\n")
+    if not value:
+        raise Stop("no Bitwarden token was typed")
+    return value
+
+
 def _read(path: str, base: str) -> str | None:
     """The .env at `path`, which git must ignore; None when it is not inside `base`,
     links followed."""
@@ -288,7 +313,8 @@ def _read(path: str, base: str) -> str | None:
         return None
     if not os.path.isfile(real):
         raise Stop(f"there is no file {real}: it holds the Bitwarden token (the line {BITWARDEN_VARIABLE}=...); "
-                   f"name another with --env or {ENV}, or set {BITWARDEN_VARIABLE}")
+                   f"name another with --env or {ENV}, set {BITWARDEN_VARIABLE}, or run this in a terminal, "
+                   "which asks for it")
     # Its name goes on standard input, never as an argument.
     ignored = _run(["git", "check-ignore", "-z", "--stdin"], os.path.dirname(real),
                    os.fsencode(os.path.basename(real)) + b"\0")
