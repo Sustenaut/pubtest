@@ -29,7 +29,6 @@ import shutil
 import signal
 import subprocess
 import sys
-import termios
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -286,6 +285,7 @@ def token(at: Checkout, given: str | None) -> str:
 
 def ask() -> str:
     """The token, typed in the terminal without being shown, and kept nowhere."""
+    import termios  # noqa: PLC0415  (POSIX only: the module stays importable elsewhere)
     fd = sys.stdin.fileno()
     before = termios.tcgetattr(fd)
     hidden = before[:]
