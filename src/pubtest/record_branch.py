@@ -290,13 +290,14 @@ def ask() -> str:
     before = termios.tcgetattr(fd)
     hidden = before[:]
     hidden[3] &= ~termios.ECHO
-    sys.stderr.write(f"Bitwarden access token ({BITWARDEN_VARIABLE}; hidden, and not kept): ")
-    sys.stderr.flush()
-    termios.tcsetattr(fd, termios.TCSAFLUSH, hidden)
+    # Echo goes off before the prompt shows, so nothing typed after it is shown.
+    termios.tcsetattr(fd, termios.TCSANOW, hidden)
     try:
+        sys.stderr.write(f"Bitwarden access token ({BITWARDEN_VARIABLE}; hidden, and not kept): ")
+        sys.stderr.flush()
         value = sys.stdin.readline().strip()
     finally:
-        termios.tcsetattr(fd, termios.TCSAFLUSH, before)
+        termios.tcsetattr(fd, termios.TCSADRAIN, before)
         sys.stderr.write("\n")
     if not value:
         raise Stop("no Bitwarden token was typed")
