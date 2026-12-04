@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubtest 0.6.1 is released as v0.6.1 from commit b054ae83a328df514e535b996a90d77223c076af.",
+      "content": "pubtest 0.7.0 is released as v0.7.0 from commit 499ea812ae3f9dfa424e1fc30d12c45fac76b593.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubtest",
-            "0.6.1",
+            "0.7.0",
             "",
             "",
-            "v0.6.1",
-            "b054ae83a328df514e535b996a90d77223c076af"
+            "v0.7.0",
+            "499ea812ae3f9dfa424e1fc30d12c45fac76b593"
           ]
         ]
       },
-      "scope": "the published release v0.6.1 of pubtest",
+      "scope": "the published release v0.7.0 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "b054ae83a328df514e535b996a90d77223c076af"
+          "revision": "499ea812ae3f9dfa424e1fc30d12c45fac76b593"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubtest 0.6.1 was released on 2026-12-01 from commit b054ae83a328df514e535b996a90d77223c076af with these changes.",
+      "content": "pubtest 0.7.0 was released on 2026-12-04 from commit 499ea812ae3f9dfa424e1fc30d12c45fac76b593 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,24 +57,32 @@
         ],
         "rows": [
           [
-            "fixed",
-            "pubtest record-branch finds a Python suite by integrations' PyPI name, pubint, in tests/requirements.lock; the old name, integrations, no longer counts"
+            "changed",
+            "A cassette written by hand (source: written, each call citing where its answer is from) is replayed and never overwritten or deleted by a recording; pubtest cassettes --written lists them"
+          ],
+          [
+            "changed",
+            "Then the \"NAME\" integration was asked \"METHOD PATH\" N times, ... once with: and ... wrote nothing count a scenario's calls from its cassette in both modes, its GitHub read-backs left out; asked() and wrote_nothing() (asked, wroteNothing) for code"
+          ],
+          [
+            "changed",
+            "While recording, the scenario's o/r names are the test org's in what it runs, writes and sets, and the scenario's again in what it reads back; a run that holds a repository's bare name is refused"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.6.1 of pubtest",
+      "scope": "the published release v0.7.0 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "b054ae83a328df514e535b996a90d77223c076af"
+          "revision": "499ea812ae3f9dfa424e1fc30d12c45fac76b593"
         }
       ]
     }
   },
-  "created": "2026-12-01T00:00:00Z",
+  "created": "2026-12-04T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
