@@ -28,6 +28,9 @@ def scratch_directory(pubtest_ctx, tmp_path, monkeypatch):
 
 
 def _write(pubtest_ctx, path: str, text: str) -> None:
+    from .. import cassettes, names  # noqa: PLC0415
+    if recording := cassettes.recording_names(pubtest_ctx):  # the scenario's names, as the test org's
+        text = names.to_real_file(text, recording)
     target = at(pubtest_ctx, path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
@@ -95,9 +98,12 @@ def not_exists(pubtest_ctx, path):
 
 
 def _text(pubtest_ctx, path: str) -> str:
+    from .. import cassettes, names  # noqa: PLC0415
     target = at(pubtest_ctx, path)
     assert target.is_file(), f"there is no {path}"
-    return target.read_text(encoding="utf-8")
+    text = target.read_text(encoding="utf-8")
+    recording = cassettes.recording_names(pubtest_ctx)
+    return names.to_scenario(text, recording) if recording else text
 
 
 @then(phrase('the file "{path}" holds "{text}"'))

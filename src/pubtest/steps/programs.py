@@ -44,14 +44,26 @@ def run_command(pubtest_ctx, command: str, stdin: str | None) -> Result:
     _BIN_DIR, when a Given named it; otherwise it is found on PATH, stand-ins
     first. It runs for at most 120 seconds."""
     from ..plugin import run_program  # noqa: PLC0415
+    from .. import cassettes, names  # noqa: PLC0415
+    recording = cassettes.recording_names(pubtest_ctx)
     argv = shlex.split(command)
+    if recording:  # the scenario's names, as the test org's (pubtest.names)
+        if left := names.bare_in_args(argv, recording):
+            raise AssertionError(f'"{command}" holds the repository name "{left}" alone, which recording can\'t '
+                                 "tell from any other word: give its owner too, o/r")
+        argv = [names.to_real(word, recording) for word in argv]
     argv[0] = getattr(pubtest_ctx, "programs", {}).get(argv[0], argv[0])
     env = {}
     if getattr(pubtest_ctx, "standins", None) is not None:
         env["PATH"] = pubtest_ctx.standins.path()
     pubtest_ctx.acting()
+    if recording and stdin is not None:
+        stdin = names.to_real(stdin, recording)
     done = run_program(argv, stdin, pubtest_ctx.directory or os.getcwd(), env, 120)
-    return pubtest_ctx.ran(Result(code=done.code, stdout=done.stdout, stderr=done.stderr, argv=done.argv))
+    stdout, stderr = done.stdout, done.stderr
+    if recording:  # read back as the scenario says its names
+        stdout, stderr = names.to_scenario(stdout, recording), names.to_scenario(stderr, recording)
+    return pubtest_ctx.ran(Result(code=done.code, stdout=stdout, stderr=stderr, argv=done.argv))
 
 
 # The result fixture is the context's own again, after a suite's step that

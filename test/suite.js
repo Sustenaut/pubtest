@@ -10,6 +10,9 @@ import { produced } from "../js/index.js";
 import { liveNetwork, supportFiles, supportHash } from "../js/cassettes.js";
 import { declared, link, privateDir, recordingEnvironment, without } from "../js/shims.js";
 import { STEPS } from "../js/steps.js";
+import { asked, made, wrote } from "../js/made.js";
+import { listing } from "../js/cli.js";
+import { bareInArgs, toReal, toRealFile, toScenario } from "../js/names.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 process.env.GREET_BIN_DIR ??= path.join(here, "..", "tests", "bin");
@@ -105,6 +108,58 @@ export function suite(define) {
       const names = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN"];
       return { ...Object.fromEntries(names.map((n) => [n, env[n] ?? "unset"])), "GH_CONFIG_DIR holds": fs.readdirSync(env.GH_CONFIG_DIR).length };
     });
+  });
+  define("Given", "the scenario's recorded calls are:", function (doc) {
+    this.pubtest.recordedCalls = JSON.parse(doc);
+  });
+  const calls = (ctx, methods = true) => made(ctx.recordedCalls, methods ? (argv) => ({ "gh repo view": "GET" })[argv.join(" ")] ?? null : null);
+  define("When", "I count the calls to {string} that were {string}", function (name, request) {
+    return this.attempt(() => asked(calls(this.pubtest), name, request).length);
+  });
+  define("When", "I read the body of the call to {string} that was {string}", function (name, request) {
+    return this.attempt(() => asked(calls(this.pubtest), name, request)[0].body);
+  });
+  define("When", "I ask what the calls to {string} wrote", function (name) {
+    return this.attempt(() => wrote(calls(this.pubtest), name));
+  });
+  define("When", "I ask what the calls to {string}, with no program's method declared, wrote", function (name) {
+    return this.attempt(() => wrote(calls(this.pubtest, false), name));
+  });
+  define("When", "I list the written cassettes", async function () {
+    await this.attempt(async () => {
+      const [out, err] = [[], []];
+      const [log, error] = [console.log, console.error];
+      const was = process.cwd();
+      console.log = (line) => out.push(String(line));
+      console.error = (line) => err.push(String(line));
+      process.chdir(this.pubtest.directory);
+      try {
+        const code = await listing(["--written"]);
+        return { code, lines: out, problems: err.join("\n") };
+      } finally {
+        [console.log, console.error] = [log, error];
+        process.chdir(was);
+      }
+    });
+  });
+  const NAMES = { "SustenautTest/rec-x-1": "o/r", "rec-x-1": "r", SustenautTest: "o" };
+  define("When", "I map {string} as a run's argument, the names being o\\/r for {string}", function (text, real) {
+    return this.attempt(() => toReal(text, NAMES));
+  });
+  define("When", "I map {string} as a written file, the names being o\\/r for {string}", function (text, real) {
+    return this.attempt(() => toRealFile(text, NAMES));
+  });
+  define("When", "I map {string} as what is read back, the names being o\\/r for {string}", function (text, real) {
+    return this.attempt(() => toScenario(text, NAMES));
+  });
+  define("When", "I read back as JSON the file written while recording, the names being o\\/r for {string}:", function (real, doc) {
+    return this.attempt(() => JSON.parse(toRealFile(`${doc}\n`, NAMES)));
+  });
+  define("When", "I map the file written while recording, the names being o\\/r for {string}:", function (real, doc) {
+    return this.attempt(() => toRealFile(`${doc}\n`, NAMES).replace(/\n$/, ""));
+  });
+  define("When", "I check the arguments {string}, the names being o\\/r for {string}", function (args, real) {
+    return this.attempt(() => bareInArgs(args.split(" "), NAMES));
   });
   define("When", "I make a recording's environment with no token", function () {
     return this.attempt(() => ({ GH_TOKEN: recorded(this.pubtest, null).GH_TOKEN ?? "unset" }));

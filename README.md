@@ -93,6 +93,7 @@ depends on integrations, whose own suite runs on pubtest. Then:
 ```sh
 pubtest record --all          # record every scenario's calls
 pubtest record --changed      # only those whose cassette is out of date
+pubtest cassettes --written   # the cassettes written by hand, unproven against GitHub
 ```
 
 To record a branch and push its recordings, from any checkout of its

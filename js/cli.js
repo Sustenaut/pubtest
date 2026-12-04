@@ -15,7 +15,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CASSETTE, CASSETTES, FAULTS, MODE, NO_DATA_REPO, ONLY, parse, pathFor, PLAN, RECORD, REPORT, RUN, settings, SWITCH } from "./cassettes.js";
+import { CASSETTE, CASSETTES, FAULTS, MODE, NO_DATA_REPO, ONLY, parse, pathFor, PLAN, RECORD, REPORT, RUN, settings, SWITCH, uncited, written } from "./cassettes.js";
 import { byCodeUnit, onPath, repository } from "./core.js";
 import { SHARED } from "./shims.js";
 
@@ -27,6 +27,9 @@ const USAGE = `pubtest record [--all | --changed | SCENARIO...] [--rename OLD NE
   SCENARIO            "FILE.feature: TITLE[ #ROW]"
   --rename OLD NEW    move OLD's cassette to NEW
   --create-data-repo  create the data repository with gh
+
+pubtest cassettes --written: the cassettes written by hand ("source": "written"), whose
+scenarios are unproven against GitHub, each with what its answers cite. A recording keeps them.
 
 pubtest record-branch BRANCH (record a branch, check, ask, push) is in the Python package,
 to run before the repository is installed: uvx --from pubtestrules pubtest record-branch BRANCH`;
@@ -228,6 +231,9 @@ export async function record(argv) {
   const env = { ...harnessFree(), [RECORD]: "1" };
   if (chosen !== null) env[ONLY] = JSON.stringify(chosen);
   const stamps = () => new Map(walk(found.cassettes).map((f) => { const st = fs.statSync(f, { bigint: true }); return [f, `${st.mtimeNs} ${st.size}`]; }));
+  for (const [file, scenario] of writtenOnes(found)) {
+    if (chosen === null || chosen.includes(scenario) || chosen.includes(scenario.split(": ").slice(1).join(": "))) console.log(`kept ${path.relative(found.cassettes, file)}: written by hand, never recorded`);
+  }
   const before = stamps();
   const done = spawnSync(command[0], command.slice(1), { cwd: where, env, stdio: "inherit" });
   for (const [file, stamp] of [...stamps()].sort(([a], [b]) => (a < b ? -1 : 1))) {
@@ -236,13 +242,38 @@ export async function record(argv) {
   return done.status ?? 1;
 }
 
+// The cassettes written by hand ("source": "written"), with their scenarios.
+export function writtenOnes(found) {
+  if (!fs.existsSync(found.cassettes)) return [];
+  return walk(found.cassettes).sort(byCodeUnit).filter((f) => written(f)).map((f) => [f, JSON.parse(fs.readFileSync(f, "utf8")).scenario ?? path.basename(f, ".json")]);
+}
+
+// pubtest cassettes --written: the scenarios whose cassettes are written by hand, so
+// unproven against GitHub, each with what its answers cite; 1 when one cites nothing.
+export async function listing(argv) {
+  if (argv[0] !== "--written" || argv.length !== 1) return fail("pubtest cassettes --written: the cassettes written by hand");
+  const found = await settings(repository(), harnessFree());
+  let bad = 0;
+  for (const [file, scenario] of writtenOnes(found)) {
+    const calls = JSON.parse(fs.readFileSync(file, "utf8")).current?.calls ?? [];
+    const cites = [...new Set(calls.map((c) => String(c.cites ?? "").trim()).filter(Boolean))].sort(byCodeUnit);
+    console.log(`${scenario}: ${calls.length} call${calls.length !== 1 ? "s" : ""} written by hand, citing ${cites.join("; ") || "nothing"}`);
+    for (const problem of uncited(file)) {
+      console.error(`  ${problem}`);
+      bad = 1;
+    }
+  }
+  return bad;
+}
+
 export async function main(argv = process.argv.slice(2)) {
   if (!argv.length || argv[0] === "-h" || argv[0] === "--help") {
     console.log(USAGE);
     return argv.length ? 0 : 2;
   }
   if (argv[0] === "record-branch") return fail("record-branch is in the Python package: uvx --from pubtestrules pubtest record-branch BRANCH");
-  if (argv[0] !== "record") return fail(`no command "${argv[0]}": pubtest record`);
+  if (argv[0] === "cassettes") return listing(argv.slice(1));
+  if (argv[0] !== "record") return fail(`no command "${argv[0]}": pubtest record or pubtest cassettes`);
   return record(argv.slice(1));
 }
 

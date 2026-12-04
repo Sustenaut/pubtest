@@ -35,7 +35,8 @@
         "src/pubtest/shims.py",
         "test/suite.js",
         "tests/conftest.py",
-        "src/pubtest/cassettes.py"
+        "src/pubtest/cassettes.py",
+        "src/pubtest/made.py"
       ],
       "mode": "required"
     },

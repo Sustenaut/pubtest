@@ -6,7 +6,10 @@ from __future__ import annotations
 
 from pytest_bdd import given, then
 
-from .. import cassettes
+import json
+
+from .. import cassettes, made
+from ..core import show
 from . import phrase
 
 # Longer than any operation's timeout: slower than this is no answer.
@@ -76,6 +79,50 @@ def github_organisation(pubtest_ctx, name):
 @given(phrase('the cassette of "{scenario}"'))
 def cassette_of(pubtest_ctx, scenario):
     tape(pubtest_ctx).borrow(scenario)
+
+
+def asked(pubtest_ctx, plugin: str, request: str) -> list[dict]:
+    """The calls to PLUGIN (or a prefix of plugins) that were "METHOD PATH" (PATH without its
+    query, * anything), each with its method, path and body: from the scenario's cassette, in
+    both modes, its GitHub read-backs (test-assert) left out."""
+    return made.asked(tape(pubtest_ctx).made(), plugin, request)
+
+
+def wrote_nothing(pubtest_ctx, plugin: str) -> None:
+    """That the calls to PLUGIN wrote nothing: none was other than a GET or HEAD. A program
+    run that declares no HTTP method is refused, naming its operation."""
+    writes = made.wrote(tape(pubtest_ctx).made(), plugin)
+    assert not writes, f"the {plugin} integration wrote: {'; '.join(writes)}"
+
+
+@then(phrase('the "{name}" integration was asked "{request}" {count:d} times'))
+def asked_times(pubtest_ctx, name, request, count):
+    found = asked(pubtest_ctx, name, request)
+    assert len(found) == count, f"{name} was asked {request} {len(found)} times: " + \
+        "; ".join(made.shown(c) for c in tape(pubtest_ctx).made() if made.of(name, c["plugin"]))
+
+
+@then(phrase('the "{name}" integration was asked "{request}" once with:'))
+def asked_once_with(pubtest_ctx, name, request, docstring):
+    """The docstring is JSON the body holds: an object's keys, a list's items, anything else equal."""
+    found = asked(pubtest_ctx, name, request)
+    assert len(found) == 1, f"{name} was asked {request} {len(found)} times"
+    body = found[0]["body"]
+    assert body is None or body[0] in ("json", "text"), \
+        f"{name}'s {request} sent a {body[0]} body, which is not JSON: say what it sent another way"
+    got = body[1] if body and body[0] == "json" else None
+    if body and body[0] == "text":
+        try:
+            got = json.loads(body[1])
+        except ValueError as e:
+            raise AssertionError(f"{name}'s {request} sent text that is not JSON: {body[1][:200]}") from e
+    want = json.loads(docstring)
+    assert made.subset(want, got), f"{name}'s {request} sent {show(got)}, which does not hold {show(want)}"
+
+
+@then(phrase('the "{name}" integration wrote nothing'))
+def wrote_nothing_step(pubtest_ctx, name):
+    wrote_nothing(pubtest_ctx, name)
 
 
 @then(phrase("the Caller slept {seconds} seconds"))

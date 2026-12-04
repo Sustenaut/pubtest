@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "While recording, the scenario's o/r names are the test org's in what it runs, writes and sets, and the scenario's again in what it reads back; a run that holds a repository's bare name is refused"
+}

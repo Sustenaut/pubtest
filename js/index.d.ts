@@ -82,6 +82,25 @@ export interface RegisterOptions {
 /** Define pubtest's steps with a runner's API: cucumber-js's module, or quickpickle's. */
 export function register(api: any, options?: RegisterOptions): void;
 
+/** A call the scenario's code made, as its cassette holds it. */
+export interface MadeCall {
+  plugin: string | null;
+  operation: string | null;
+  kind: string;
+  method: string | null;
+  path: string | null;
+  /** ["json", value], ["text", text], ["form", text], or null for none. */
+  body: [string, unknown] | null;
+}
+
+/** The calls to plugin (or a prefix of plugins) that were "METHOD PATH" (PATH without its
+ * query, * anything): from the scenario's cassette, in both modes, its GitHub read-backs left out. */
+export function asked(ctx: Context, plugin: string, request: string): MadeCall[];
+
+/** Fails unless every call to plugin was a GET or HEAD; refuses a program run whose row
+ * declares no HTTP method. */
+export function wroteNothing(ctx: Context, plugin: string): void;
+
 /** Everything the action produced, by where it went: what `no secret appears` reads. */
 export function produced(ctx: Context): Record<string, string>;
 
