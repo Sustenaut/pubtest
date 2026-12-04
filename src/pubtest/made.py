@@ -105,11 +105,12 @@ def _pattern(path: str) -> re.Pattern:
 
 def asked(calls: list[dict], name: str, request: str) -> list[dict]:
     """The calls to NAME (a plugin, or a prefix of plugins) that were "METHOD PATH", PATH
-    without its query, a pattern in which * is anything."""
+    without its query, a pattern in which * is anything, its leading / optional (as gh api
+    writes it)."""
     method, _, path = request.strip().partition(" ")
     if not path or "?" in path:
         raise ValueError(f'"{request}" is no request: "METHOD PATH", the path without its query')
-    wanted = _pattern(path)
+    wanted = _pattern("/" + path.lstrip("/"))
     return [c for c in calls if of(name, c["plugin"]) and c["method"] == method.upper() and c["path"] is not None
             and wanted.match(c["path"])]
 
