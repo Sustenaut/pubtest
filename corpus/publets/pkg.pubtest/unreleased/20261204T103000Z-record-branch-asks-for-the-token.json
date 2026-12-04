@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "pubtest record-branch asks for the Bitwarden token in the terminal, unseen and kept nowhere, when no --env, PUBTEST_ENV, BWS_ACCESS_TOKEN or .env gives it"
+}
