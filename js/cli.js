@@ -15,11 +15,11 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CASSETTE, CASSETTES, FAULTS, MODE, NO_DATA_REPO, ONLY, parse, pathFor, PLAN, RECORD, REPORT, RUN, settings, SWITCH, uncited, written } from "./cassettes.js";
+import { CASSETTE, CASSETTES, FAULTS, MODE, NO_DATA_REPO, ONLY, parse, pathFor, PLAN, RECORD, REPORT, RESULTS, RUN, settings, SWITCH, uncited, written } from "./cassettes.js";
 import { byCodeUnit, onPath, repository } from "./core.js";
 import { SHARED } from "./shims.js";
 
-const HARNESS = [RUN, MODE, CASSETTE, CASSETTES, REPORT, FAULTS, SHARED, ONLY, PLAN, RECORD];
+const HARNESS = [RUN, MODE, CASSETTE, CASSETTES, REPORT, FAULTS, SHARED, ONLY, PLAN, RECORD, RESULTS];
 const USAGE = `pubtest record [--all | --changed | SCENARIO...] [--rename OLD NEW] [--create-data-repo]
 
   --all               every scenario

@@ -30,7 +30,7 @@ from .core import repository
 # What a harness sets for the programs it runs, which a suite run from inside
 # one (pubtest's own) must not inherit.
 HARNESS = (cassettes.RUN, cassettes.MODE, cassettes.CASSETTE, cassettes.CASSETTES, cassettes.REPORT,
-           cassettes.FAULTS, shims.SHARED, cassettes.ONLY, cassettes.PLAN, cassettes.RECORD)
+           cassettes.FAULTS, shims.SHARED, cassettes.ONLY, cassettes.PLAN, cassettes.RECORD, cassettes.RESULTS)
 
 README = """# {name}
 

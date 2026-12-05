@@ -41,6 +41,7 @@ RECORD = "PUBTEST_RECORD"          # 1: record; anything else: replay
 SWITCH = "PUBTEST_CASSETTES"       # 1 turns the harness on, 0 off, whatever pubrules.json says
 ONLY = "PUBTEST_ONLY"              # a JSON list of scenarios: the others are not run
 PLAN = "PUBTEST_PLAN"              # a file: each scenario writes whether its cassette is stale
+RESULTS = "PUBTEST_RESULTS"        # a file: each scenario writes that it started, then whether it passed
 REPORT = "INTEGRATIONS_CASSETTE_REPORT"  # a file: each program writes the calls it used
 FAULTS = "INTEGRATIONS_FAULTS"  # a JSON list of the scenario's faults, for the programs it runs
 RUN = "PUBTEST_RUN"
@@ -527,6 +528,7 @@ class Tape:
     # --- the scenario's start and end ----------------------------------------------
 
     def begin(self) -> None:
+        self._result({"started": True})
         self._use = self.t.use(_Hold(self.send, self.run, self.is_secret))
         self._use.__enter__()
         self._use_clock = self.t.use_clock(clock=self.clock.now, sleep=self.clock.sleep, random=self.clock.random)
@@ -638,7 +640,18 @@ class Tape:
                     else:
                         os.environ[key] = value
                 shims.remove(self.work)
+        recorded = own and not self.failed and not problems
+        self._result({"passed": not self.failed and not problems,
+                      "cassette": os.path.relpath(os.path.realpath(self.path), os.path.realpath(self.settings.cassettes)) if recorded else None})
         return problems
+
+    def _result(self, what: dict) -> None:
+        """For `pubtest record-branch`: that the scenario started, then whether it
+        passed and, recorded, its cassette. One that started and never says it passed
+        failed. Nothing is written without RESULTS."""
+        if os.environ.get(RESULTS):
+            with open(os.environ[RESULTS], "a", encoding="utf-8") as out:
+                out.write(json.dumps({"scenario": self.scenario.id, **what}) + "\n")
 
     def _check(self) -> list[str]:
         problems = list(dict.fromkeys(self.errors)) if not self.failed else []

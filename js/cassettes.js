@@ -25,6 +25,7 @@ export const RECORD = "PUBTEST_RECORD";
 export const SWITCH = "PUBTEST_CASSETTES";
 export const ONLY = "PUBTEST_ONLY";
 export const PLAN = "PUBTEST_PLAN";
+export const RESULTS = "PUBTEST_RESULTS";
 export const REPORT = "INTEGRATIONS_CASSETTE_REPORT";
 export const FAULTS = "INTEGRATIONS_FAULTS";
 export const RUN = "PUBTEST_RUN";
@@ -491,6 +492,7 @@ export class Tape {
   }
 
   async begin() {
+    this.#result({ started: true });
     const transport = this.t.use(this);
     const clock = this.t.useClock({ clock: this.clock.now, sleep: this.clock.sleep, random: this.clock.random });
     this.restore = () => {
@@ -585,7 +587,17 @@ export class Tape {
         fs.rmSync(this.work, { recursive: true, force: true });
       }
     }
+    const passed = !this.failed && problems.length === 0;
+    const where = (p) => (fs.existsSync(p) ? fs.realpathSync(p) : path.resolve(p));
+    this.#result({ passed, cassette: own && passed ? path.relative(where(this.settings.cassettes), where(this.path)) : null });
     return problems;
+  }
+
+  /** For `pubtest record-branch`: that the scenario started, then whether it passed and,
+   * recorded, its cassette. One that started and never says it passed failed. Nothing
+   * is written without RESULTS. */
+  #result(what) {
+    if (process.env[RESULTS]) fs.appendFileSync(process.env[RESULTS], `${JSON.stringify({ scenario: this.scenario.id, ...what })}\n`);
   }
 
   #check() {

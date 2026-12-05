@@ -4,6 +4,7 @@ export const RECORD: "PUBTEST_RECORD";
 export const SWITCH: "PUBTEST_CASSETTES";
 export const ONLY: "PUBTEST_ONLY";
 export const PLAN: "PUBTEST_PLAN";
+export const RESULTS: "PUBTEST_RESULTS";
 export const REPORT: "INTEGRATIONS_CASSETTE_REPORT";
 export const FAULTS: "INTEGRATIONS_FAULTS";
 export const RUN: "PUBTEST_RUN";

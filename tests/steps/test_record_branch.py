@@ -87,6 +87,9 @@ for root, _, files in os.walk(world / "recorded"):
         target = where / Path(root, name).relative_to(world / "recorded")
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(Path(root, name), target)
+if os.environ.get("PUBTEST_RESULTS") and (world / "results").exists():
+    with open(os.environ["PUBTEST_RESULTS"], "a", encoding="utf-8") as f:
+        f.write((world / "results").read_text())
 if (world / "waits").exists():
     def stop(*_):
         (world / "cleaned").touch()
@@ -417,6 +420,38 @@ def recording_fails(world, code, text):
     world.flag("fails", str(code))
 
 
+def results(world, *entries: dict) -> None:
+    world.flag("results", "".join(json.dumps(e) + "\n" for e in entries))
+
+
+@given(phrase('the scenario "{name}" fails, though the recording makes "{path}"'))
+def scenario_fails(world, name, path):
+    recorded(world, path, {"scenario": name, "current": {"calls": [{"response": {"body": "half"}}]}})
+    results(world, {"scenario": "f.feature: one", "started": True},
+            {"scenario": "f.feature: one", "passed": True, "cassette": "f/one.json"},
+            {"scenario": name, "started": True}, {"scenario": "f.feature: three", "started": True},
+            {"scenario": "f.feature: three", "passed": False, "cassette": None})
+    world.flag("said", "")
+    world.flag("fails", "1")
+
+
+@given(phrase("the recording fails with 1, and no scenario says it failed"))
+def fails_unsaid(world):
+    results(world, {"scenario": "f.feature: one", "started": True},
+            {"scenario": "f.feature: one", "passed": True, "cassette": "f/one.json"})
+    world.flag("said", "")
+    world.flag("fails", "1")
+
+
+@when(phrase('the scenarios pass now, the recording making "{path}"'))
+def pass_now(world, path):
+    (world.root / "fails").unlink()
+    shutil.rmtree(world.root / "recorded")
+    recorded(world, path, {"scenario": "f.feature: two", "current": {"calls": [{"response": {"body": "whole"}}]}})
+    results(world, {"scenario": "f.feature: two", "started": True},
+            {"scenario": "f.feature: two", "passed": True, "cassette": path})
+
+
 @given(parsers.re(r"the recording is ended by signal (?P<number>\d+)"))
 def recording_killed(world, number):
     world.flag("said", "")
@@ -643,6 +678,14 @@ def cleaned(world):
 def on_github(world, path, branch):
     bare = world.github / "Sustenaut" / "thing-data.git"
     assert f"integrations/cassettes/{path}" in world.git(bare, "ls-tree", "-r", "--name-only", branch or "main")
+
+
+@then("the last recording on GitHub says:")
+def last_message(world, docstring):
+    bare = world.github / "Sustenaut" / "thing-data.git"
+    said = world.git(bare, "log", "-1", "--format=%B", "main")
+    commit = world.git(world.github / "Sustenaut" / "thing.git", "rev-parse", "feat/x")
+    assert said.strip() == docstring.replace("COMMIT", commit[:12]).strip(), said
 
 
 @then(phrase('GitHub has no recording "{path}"'))

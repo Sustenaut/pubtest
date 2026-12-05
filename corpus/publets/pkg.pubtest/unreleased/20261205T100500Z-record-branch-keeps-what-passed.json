@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "pubtest record-branch no longer throws away a run where some scenarios fail: the cassettes of those that passed can be pushed, and `pubtest record-branch BRANCH --failed` records only the failed ones once fixed. Each pushed run is one commit of the data repository, naming the branch's commit and the scenarios asked for and failed. The harness writes each scenario's start and result to PUBTEST_RESULTS"
+}

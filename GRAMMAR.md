@@ -526,6 +526,7 @@ of it:
 ```sh
 uvx --from pubtestrules pubtest record-branch BRANCH
 uvx --from pubtestrules pubtest record-branch BRANCH --scenario "FILE.feature: TITLE"   # may repeat
+uvx --from pubtestrules pubtest record-branch BRANCH --failed                           # what the last run failed
 uvx --from pubtestrules pubtest record-branch BRANCH --env PATH                         # where the token is
 uvx --from pubtestrules pubtest record-branch --push-only                               # record nothing
 ```
@@ -563,7 +564,12 @@ whose code you trust. In order:
    release honours. The recording gets the recorder app's credentials
    (`GITHUB_TEST_RECORDER_*`) where they are set here, else from `./with-secrets`, and
    never this machine's own `GH_TOKEN` or `GITHUB_TOKEN`. The output is also in `<git directory>/pubtest/record.log`,
-   mode 600. A recording that fails ends the run with its exit status. Where
+   mode 600. Each scenario writes to `PUBTEST_RESULTS` that it started, then
+   whether it passed and, recorded, its cassette; one that started and never
+   says it passed failed. When scenarios fail (the suite's exit 1), they are
+   listed and the run goes on with the cassettes of those that passed, which
+   the push commits alone; it then ends with exit 1. Any other failure, or an
+   exit 1 no scenario explains, ends the run with its exit status. Where
    both suites record, a Python suite that finds no scenarios of its own
    (pytest's exit 5, as where tests/ holds only pubrules' Python tooling) has
    nothing to record, and the run goes on.
@@ -577,7 +583,16 @@ whose code you trust. In order:
    kind, never the value, and nothing is pushed.
 8. `Push these recordings? [y/N]`: y commits and pushes them to the branch the
    data repository is on (its default branch, detached); anything else keeps
-   them, and prints the commands that push them.
+   them, and prints the commands that push them. Each run is one commit,
+   `Record REPO at BRANCH <commit>`, listing the scenarios asked for and
+   those that failed, so a pull request's commits each have theirs.
+9. The scenarios a run failed are kept, per branch, in
+   `<git directory>/pubtest/failed.json`. `--failed` records them, on the branch
+   as origin has it then: fix them in a new commit, then record only them. CI
+   replays every cassette against the branch's latest commit, so cassettes
+   recorded at different commits are checked together. A run asked for some
+   scenarios keeps the others it did not record; a run that leaves none forgets
+   the branch.
 
 `--push-only` does 7 and 8 alone, with what the data repository holds.
 

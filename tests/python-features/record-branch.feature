@@ -48,7 +48,7 @@ Feature: Recording a branch, from any checkout of its repository
         """
       Then it succeeds
       And it prints "Not pushed."
-      And it prints a line matching "  git -C */thing-data add -A && git -C */thing-data commit -q -m 'Record thing cassettes' && git -C */thing-data push -q origin HEAD"
+      And it prints a line matching "  git -C */thing-data add -A && git -C */thing-data commit -q -F */message.txt && git -C */thing-data push -q origin HEAD"
       And GitHub has no recording "f/one.json"
       And the data repository has "integrations/cassettes/f/one.json"
       And the checkout is as it was
@@ -352,6 +352,105 @@ Feature: Recording a branch, from any checkout of its repository
       And stderr mentions "Sustenaut/thing-data is not private"
       And the suite was not run
 
+  Rule: Scenarios that fail are left out, and recorded on their own once fixed
+
+    Scenario: Those that passed are pushed, in one commit naming the branch's
+      Given the scenario "f.feature: two" fails, though the recording makes "f/two.json"
+      When I run "pubtest record-branch feat/x" with the input:
+        """
+        y
+        """
+      Then the exit code is 1
+      And it prints "== 2 scenarios failed, so they were not recorded:"
+      And it prints "  f.feature: two"
+      And it prints "  f.feature: three"
+      And it prints "2 cassettes; 1 new not committed"
+      And it prints "  new: integrations/cassettes/f/one.json"
+      And stderr mentions "2 scenarios failed (above): once fixed, record them with `pubtest record-branch feat/x --failed`"
+      And GitHub has the recording "f/one.json"
+      And GitHub has no recording "f/two.json"
+      And the last recording on GitHub says:
+        """
+        Record thing at feat/x COMMIT
+
+        Asked for: every scenario.
+
+        Failed, so not recorded (2):
+        - f.feature: two
+        - f.feature: three
+        """
+      And the checkout is as it was
+
+    Scenario: Not pushed, it says how, leaving out the failed ones
+      Given the scenario "f.feature: two" fails, though the recording makes "f/two.json"
+      When I run "pubtest record-branch feat/x" with the input:
+        """
+        n
+        """
+      Then the exit code is 1
+      And it prints "Not pushed."
+      And it prints a line matching "  git -C */thing-data add -A --pathspec-from-file=*/passed.txt && git -C */thing-data commit -q -F */message.txt && git -C */thing-data push -q origin HEAD"
+      And GitHub has no recording "f/one.json"
+
+    Scenario: --failed records only those, and then forgets them
+      Given the scenario "f.feature: two" fails, though the recording makes "f/two.json"
+      When I run "pubtest record-branch feat/x" with the input:
+        """
+        y
+        """
+      And the scenarios pass now, the recording making "f/two.json"
+      And I run "pubtest record-branch feat/x --failed" with the input:
+        """
+        y
+        """
+      Then it succeeds
+      And the suite ran "node_modules/.bin/pubtest record f.feature: two f.feature: three" in a worktree of "feat/x", with the token "canary-7f3e"
+      And GitHub has the recording "f/two.json"
+      And the last recording on GitHub says:
+        """
+        Record thing at feat/x COMMIT
+
+        Asked for: 2 scenarios.
+        - f.feature: two
+        - f.feature: three
+        """
+      When I run "pubtest record-branch feat/x --failed"
+      Then the exit code is 1
+      And stderr mentions "no run of feat/x here has failed scenarios to record again"
+
+    Scenario: Recording one of them leaves the other for --failed
+      Given the scenario "f.feature: two" fails, though the recording makes "f/two.json"
+      When I run "pubtest record-branch feat/x" with the input:
+        """
+        y
+        """
+      And the scenarios pass now, the recording making "f/two.json"
+      And I run "pubtest record-branch feat/x --scenario 'f.feature: two'" with the input:
+        """
+        y
+        """
+      Then it succeeds
+      And it prints "Still to record, from an earlier run: 1 scenario (`pubtest record-branch feat/x --failed`)"
+      When I run "pubtest record-branch feat/x --failed"
+      Then it succeeds
+      And the suite ran "node_modules/.bin/pubtest record f.feature: three" in a worktree of "feat/x", with the token "canary-7f3e"
+
+    Scenario: --failed for a branch with no failed run here
+      When I run "pubtest record-branch feat/x --failed"
+      Then the exit code is 1
+      And stderr mentions "no run of feat/x here has failed scenarios to record again: name them with --scenario, or record it all"
+      And the suite was not run
+
+    Scenario: A suite that fails when no scenario says it failed pushes nothing
+      Given the recording fails with 1, and no scenario says it failed
+      When I run "pubtest record-branch feat/x" with the input:
+        """
+        y
+        """
+      Then the exit code is 1
+      And stderr mentions "the recording failed (exit 1), and no scenario said it did; nothing was pushed"
+      And GitHub has no recording "f/one.json"
+
   Rule: A failed or stopped recording pushes nothing
 
     Scenario Outline: A recording that fails keeps its exit status and its output
@@ -600,6 +699,8 @@ Feature: Recording a branch, from any checkout of its repository
         | feat/x --yes                      | unrecognized arguments: --yes |
         | --push-only --env x               | --push-only records nothing  |
         | --push-only --scenario x          | --push-only records nothing  |
+        | --push-only --failed              | --push-only records nothing  |
+        | feat/x --failed --scenario x      | --failed records the scenarios the last run failed |
 
   Rule: A recording that holds what it must not is not pushed
 
