@@ -577,7 +577,8 @@ whose code you trust. In order:
    org's name (`INTEGRATIONS_TEST_ORG`, else `SustenautTest`), a test
    repository's (`rec-<repo>-`), private keys, GitHub tokens, JWTs,
    Authorization values and credentials in a URL's query (`token`,
-   `access_token`, `sig`, `signature`, `jwt`, `X-Amz-*`, `X-Goog-*`), inside JSON
+   `access_token`, `sig`, `signature`, `jwt`, `X-Amz-*`, `X-Goog-*`) and a
+   `temp_clone_token` that is not null or a placeholder, inside JSON
    and base64 strings too. integrations' placeholders, the all-zero token and
    PGP signatures are allowed. A finding names the file, the JSON path and the
    kind, never the value, and nothing is pushed.

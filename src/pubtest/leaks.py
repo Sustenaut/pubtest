@@ -32,6 +32,9 @@ PLACEHOLDER = re.compile(r"(?:\w+\s+)?⟦integrations:[^⟧]*⟧")
 AUTHORIZATION = ("authorization", "proxy-authorization")
 BASE64 = re.compile(r"[A-Za-z0-9+/_-]{12,}={0,2}")
 DEEPEST = 6
+# Keys whose string value is a credential however it looks: GitHub's answer that makes a
+# private repository holds a temp_clone_token, good for cloning it for a while.
+SECRET_KEYS = ("temp_clone_token",)
 
 
 class Pairs(list):
@@ -121,6 +124,8 @@ def _walk(value: object, where: str, deny: Deny, depth: int) -> Iterator[tuple[s
                 yield at, kind
             if any(_carries(key, v) for v in (inner if isinstance(inner, list) else [inner])):
                 yield at, "an Authorization value"
+            if key.lower() in SECRET_KEYS and isinstance(inner, str) and inner and not PLACEHOLDER.fullmatch(inner):
+                yield at, f"a {key.lower()}"
             yield from _walk(inner, at, deny, depth)
     elif isinstance(value, list):
         if len(value) == 2 and _carries(value[0], value[1]):
