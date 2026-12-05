@@ -389,11 +389,14 @@ HOLDS = {
     "a token in a URL after a placeholder": body(f"https://example.org/?token=⟦integrations:secret⟧{QUERY}"),
     "a token in a URL in base64": body(b64(f"see https://example.org/?token={QUERY}")),
     "what is not JSON": "first\n" + GH_SHAPE + "\n",
+    "a temp_clone_token": body({"temp_clone_token": "AAAAQ" + "a1B2" * 6}),
 }
 ALLOWED = {
     "a PGP signature": body(SIGNATURE),
     "a PGP signature in base64": body(b64(SIGNATURE)),
     "the all-zero stand-in": body(["ghs_" + "0" * 36, "Bearer ghs_" + "0" * 36]),
+    "a temp_clone_token as a placeholder, or null": body([{"temp_clone_token": "⟦integrations:secret:1⟧"},
+                                                          {"temp_clone_token": None}, {"temp_clone_token": ""}]),
     "the recorder bot's login": body("sustenaut-test-recorder[bot]"),
     "a dropped Authorization": {"headers": {"Authorization": "Bearer ⟦integrations:secret⟧"}},
     "placeholders in URLs' queries": body(["https://raw.githubusercontent.com/o/r/main/a?token=⟦integrations:secret:1⟧",
