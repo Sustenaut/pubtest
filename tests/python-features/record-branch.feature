@@ -399,12 +399,15 @@ Feature: Recording a branch, from any checkout of its repository
         y
         """
       And the scenarios pass now, the recording making "f/two.json"
+      And a fix of them is pushed to "feat/x"
       And I run "pubtest record-branch feat/x --failed" with the input:
         """
         y
         """
       Then it succeeds
       And the suite ran "node_modules/.bin/pubtest record f.feature: two f.feature: three" in a worktree of "feat/x", with the token "canary-7f3e"
+      And it prints a line matching "== They failed at *; feat/x is at * now. The cassettes that passed then stay, and CI replays all of them at *"
+      And it prints "== No scenario is named 'f.feature: three' now: renamed? Record it by its new name with --scenario"
       And GitHub has the recording "f/two.json"
       And the last recording on GitHub says:
         """
@@ -434,6 +437,17 @@ Feature: Recording a branch, from any checkout of its repository
       When I run "pubtest record-branch feat/x --failed"
       Then it succeeds
       And the suite ran "node_modules/.bin/pubtest record f.feature: three" in a worktree of "feat/x", with the token "canary-7f3e"
+
+    Scenario: Another branch's failures are kept apart
+      Given the scenario "f.feature: two" fails, though the recording makes "f/two.json"
+      And the branch "feat/y" records with Node
+      When I run "pubtest record-branch feat/x"
+      And I run "pubtest record-branch feat/y"
+      And the scenarios pass now, the recording making "f/two.json"
+      And I run "pubtest record-branch feat/x --failed"
+      Then it succeeds
+      And it does not print "== They failed at"
+      And the suite ran "node_modules/.bin/pubtest record f.feature: two f.feature: three" in a worktree of "feat/x", with the token "canary-7f3e"
 
     Scenario: --failed for a branch with no failed run here
       When I run "pubtest record-branch feat/x --failed"

@@ -452,6 +452,11 @@ def pass_now(world, path):
             {"scenario": "f.feature: two", "passed": True, "cassette": path})
 
 
+@when(phrase('a fix of them is pushed to "{branch}"'))
+def fix_pushed(world, branch):
+    world.commit({"fix.txt": "fixed\n"}, branch)
+
+
 @given(parsers.re(r"the recording is ended by signal (?P<number>\d+)"))
 def recording_killed(world, number):
     world.flag("said", "")

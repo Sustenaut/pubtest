@@ -588,9 +588,11 @@ whose code you trust. In order:
    those that failed, so a pull request's commits each have theirs.
 9. The scenarios a run failed are kept, per branch, in
    `<git directory>/pubtest/failed.json`. `--failed` records them, on the branch
-   as origin has it then: fix them in a new commit, then record only them. CI
-   replays every cassette against the branch's latest commit, so cassettes
-   recorded at different commits are checked together. A run asked for some
+   as origin has it then: fix them in a new commit, then record only them, which
+   it says when the branch has moved. CI replays every cassette against the
+   branch's latest commit, so cassettes recorded at different commits are
+   checked together. A failed scenario no longer there (renamed in the fix) is
+   named, to record by its new name. A run asked for some
    scenarios keeps the others it did not record; a run that leaves none forgets
    the branch.
 
