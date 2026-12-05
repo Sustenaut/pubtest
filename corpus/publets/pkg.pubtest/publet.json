@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubtest 0.8.1 is released as v0.8.1 from commit 8a9abbe9156786d7443226a820bea777651e1db3.",
+      "content": "pubtest 0.8.2 is released as v0.8.2 from commit cafb5d0e940dadf5f19171298fa2b025881d52a6.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubtest",
-            "0.8.1",
+            "0.8.2",
             "",
             "",
-            "v0.8.1",
-            "8a9abbe9156786d7443226a820bea777651e1db3"
+            "v0.8.2",
+            "cafb5d0e940dadf5f19171298fa2b025881d52a6"
           ]
         ]
       },
-      "scope": "the published release v0.8.1 of pubtest",
+      "scope": "the published release v0.8.2 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "8a9abbe9156786d7443226a820bea777651e1db3"
+          "revision": "cafb5d0e940dadf5f19171298fa2b025881d52a6"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubtest 0.8.1 was released on 2026-12-04 from commit 8a9abbe9156786d7443226a820bea777651e1db3 with these changes.",
+      "content": "pubtest 0.8.2 was released on 2026-12-05 from commit cafb5d0e940dadf5f19171298fa2b025881d52a6 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,24 +57,24 @@
         ],
         "rows": [
           [
-            "fixed",
-            "Counting a scenario's calls (\"I count the calls to ... that were METHOD PATH\", made.asked) takes the path with or without its leading /, as gh api writes it; a step that asked \"POST repos/o/r/...\" counted nothing, though the call was recorded"
+            "added",
+            "pubtest record-branch no longer throws away a run where some scenarios fail: the cassettes of those that passed can be pushed, and `pubtest record-branch BRANCH --failed` records only the failed ones once fixed. Each pushed run is one commit of the data repository, naming the branch's commit and the scenarios asked for and failed. The harness writes each scenario's start and result to PUBTEST_RESULTS"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.1 of pubtest",
+      "scope": "the published release v0.8.2 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "8a9abbe9156786d7443226a820bea777651e1db3"
+          "revision": "cafb5d0e940dadf5f19171298fa2b025881d52a6"
         }
       ]
     }
   },
-  "created": "2026-12-04T00:00:00Z",
+  "created": "2026-12-05T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
