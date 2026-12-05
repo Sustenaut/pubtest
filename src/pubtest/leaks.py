@@ -48,10 +48,12 @@ class Deny:
     @classmethod
     def of(cls, repo: str) -> "Deny":
         org = re.escape(os.environ.get(TEST_ORG) or DEFAULT_ORG)
-        # integrations names a recording's repositories rec-<consumer>-<run>-...
+        # integrations names a recording's repositories rec-<consumer>-<run>-..., and code
+        # may make an identifier of one with _ for - (rec_<consumer>_...).
         consumer = re.sub(r"[^a-z0-9]+", "-", repo.lower()).strip("-")[:40].strip("-")
+        either = "[-_]".join(re.escape(part) for part in consumer.split("-"))
         return cls(re.compile(rf"(?:(?<![A-Za-z0-9-])|(?<=\\[nrt])){org}(?![A-Za-z0-9-])", re.I),
-                   re.compile(rf"rec-{re.escape(consumer)}-", re.I))
+                   re.compile(rf"rec[-_]{either}[-_]", re.I))
 
     def kinds(self, text: str) -> list[str]:
         """The kinds of thing `text` holds that it must not."""

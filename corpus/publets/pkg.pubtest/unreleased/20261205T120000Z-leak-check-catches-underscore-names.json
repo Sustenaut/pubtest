@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "record-branch's leak check finds a test repository's name with _ for - (rec_<consumer>_...), as code makes an identifier of it, such as a JSON key; pubfleet's OBSERVABILITY_SENDERS keys went through unseen"
+}

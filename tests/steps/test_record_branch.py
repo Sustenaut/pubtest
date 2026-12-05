@@ -363,6 +363,7 @@ HOLDS = {
     "the test org's name as a key": body({"SustenautTest": 1}),
     "the test org's name under a doubled key": '{"a": "SustenautTest", "a": "fine"}',
     "a test repository's name": body("rec-thing-1a2b-3c4d5e-1"),
+    "a test repository's name with _ for -": body({"rec_thing_1a2b_3c4d5e_1": 1}),
     "a private key": body(KEY),
     "a private key in base64": body(b64(KEY)),
     "a private key in base64 for URLs, unpadded": body(base64.urlsafe_b64encode((KEY + "??>>").encode()).decode()

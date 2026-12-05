@@ -739,6 +739,7 @@ Feature: Recording a branch, from any checkout of its repository
         | the test org's name as a key                | $.current.calls[0].response.body.it.<key>            | the test org's name      |
         | the test org's name under a doubled key     | $.a                                                  | the test org's name      |
         | a test repository's name                    | $.current.calls[0].response.body.it                  | a test repository's name |
+        | a test repository's name with _ for -       | $.current.calls[0].response.body.it.<key>            | a test repository's name |
         | a private key                               | $.current.calls[0].response.body.it                  | a private key            |
         | a private key in base64                     | $.current.calls[0].response.body.it (base64)         | a private key            |
         | a private key in base64 for URLs, unpadded  | $.current.calls[0].response.body.it (base64)         | a private key            |
