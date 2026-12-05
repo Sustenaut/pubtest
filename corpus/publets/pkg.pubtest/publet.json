@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubtest 0.8.2 is released as v0.8.2 from commit cafb5d0e940dadf5f19171298fa2b025881d52a6.",
+      "content": "pubtest 0.8.3 is released as v0.8.3 from commit 0f300797b0372be94ac0f647f4a78e72ee993d7d.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubtest",
-            "0.8.2",
+            "0.8.3",
             "",
             "",
-            "v0.8.2",
-            "cafb5d0e940dadf5f19171298fa2b025881d52a6"
+            "v0.8.3",
+            "0f300797b0372be94ac0f647f4a78e72ee993d7d"
           ]
         ]
       },
-      "scope": "the published release v0.8.2 of pubtest",
+      "scope": "the published release v0.8.3 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "cafb5d0e940dadf5f19171298fa2b025881d52a6"
+          "revision": "0f300797b0372be94ac0f647f4a78e72ee993d7d"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubtest 0.8.2 was released on 2026-12-05 from commit cafb5d0e940dadf5f19171298fa2b025881d52a6 with these changes.",
+      "content": "pubtest 0.8.3 was released on 2026-12-05 from commit 0f300797b0372be94ac0f647f4a78e72ee993d7d with these changes.",
       "data": {
         "columns": [
           {
@@ -57,19 +57,19 @@
         ],
         "rows": [
           [
-            "added",
-            "pubtest record-branch no longer throws away a run where some scenarios fail: the cassettes of those that passed can be pushed, and `pubtest record-branch BRANCH --failed` records only the failed ones once fixed. Each pushed run is one commit of the data repository, naming the branch's commit and the scenarios asked for and failed. The harness writes each scenario's start and result to PUBTEST_RESULTS"
+            "fixed",
+            "record-branch's leak check finds a test repository's name with _ for - (rec_<consumer>_...), as code makes an identifier of it, such as a JSON key; pubfleet's OBSERVABILITY_SENDERS keys went through unseen"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.2 of pubtest",
+      "scope": "the published release v0.8.3 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "cafb5d0e940dadf5f19171298fa2b025881d52a6"
+          "revision": "0f300797b0372be94ac0f647f4a78e72ee993d7d"
         }
       ]
     }
