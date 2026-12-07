@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubtest 0.8.3 is released as v0.8.3 from commit 0f300797b0372be94ac0f647f4a78e72ee993d7d.",
+      "content": "pubtest 0.8.4 is released as v0.8.4 from commit 32dc71ec62fcaf631cc31918ec69d1e025b6c208.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubtest",
-            "0.8.3",
+            "0.8.4",
             "",
             "",
-            "v0.8.3",
-            "0f300797b0372be94ac0f647f4a78e72ee993d7d"
+            "v0.8.4",
+            "32dc71ec62fcaf631cc31918ec69d1e025b6c208"
           ]
         ]
       },
-      "scope": "the published release v0.8.3 of pubtest",
+      "scope": "the published release v0.8.4 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "0f300797b0372be94ac0f647f4a78e72ee993d7d"
+          "revision": "32dc71ec62fcaf631cc31918ec69d1e025b6c208"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubtest 0.8.3 was released on 2026-12-05 from commit 0f300797b0372be94ac0f647f4a78e72ee993d7d with these changes.",
+      "content": "pubtest 0.8.4 was released on 2026-12-07 from commit 32dc71ec62fcaf631cc31918ec69d1e025b6c208 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,23 +58,23 @@
         "rows": [
           [
             "fixed",
-            "record-branch's leak check finds a test repository's name with _ for - (rec_<consumer>_...), as code makes an identifier of it, such as a JSON key; pubfleet's OBSERVABILITY_SENDERS keys went through unseen"
+            "record-branch's leak check refuses a temp_clone_token, the credential in GitHub's answer that makes a private repository, unless it is null, empty or integrations' placeholder"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.3 of pubtest",
+      "scope": "the published release v0.8.4 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "0f300797b0372be94ac0f647f4a78e72ee993d7d"
+          "revision": "32dc71ec62fcaf631cc31918ec69d1e025b6c208"
         }
       ]
     }
   },
-  "created": "2026-12-05T00:00:00Z",
+  "created": "2026-12-07T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
