@@ -763,6 +763,7 @@ Feature: Recording a branch, from any checkout of its repository
         | a token in a URL after a placeholder | $.current.calls[0].response.body.it | a credential in a URL |
         | a token in a URL in base64 | $.current.calls[0].response.body.it (base64) | a credential in a URL |
         | what is not JSON                            | line 2                                               | a GitHub token           |
+        | a temp_clone_token                          | $.current.calls[0].response.body.it.temp_clone_token | a temp_clone_token       |
 
     Scenario Outline: <what> is pushed
       Given the recording harmlessly holds <what>
@@ -778,6 +779,7 @@ Feature: Recording a branch, from any checkout of its repository
         | a PGP signature                           |
         | a PGP signature in base64                 |
         | the all-zero stand-in                     |
+        | a temp_clone_token as a placeholder, or null |
         | the recorder bot's login                  |
         | a dropped Authorization                   |
         | placeholders in URLs' queries              |
