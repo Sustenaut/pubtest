@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "record-branch's leak check refuses a temp_clone_token, the credential in GitHub's answer that makes a private repository, unless it is null, empty or integrations' placeholder"
-}
