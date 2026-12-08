@@ -83,3 +83,15 @@ Feature: What the plugin gives a suite besides the steps
     When the suite runs
     Then 2 scenarios pass
     And 2 scenarios are deselected
+
+  Scenario: A scenario that calls nothing needs no cassette to say it wrote nothing
+    Given a suite whose feature reads:
+      """
+      Feature: quiet
+        Scenario: refuses before any call
+          When I run "true"
+          Then the "github" integration wrote nothing
+      """
+    When the suite runs with cassettes on and none recorded
+    Then 1 scenario passes
+

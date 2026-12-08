@@ -366,10 +366,9 @@ class Tape:
             programs = (json.loads(child.read_text(encoding="utf-8")).get("current") or {}).get("calls", []) \
                 if child.is_file() else []
             return made.made(programs + own, declared)
-        try:
-            cassette = self._loaded()
-        except self.t.NoSnapshot:
-            return []
+        if self.cassette is None and not (self.borrowed or self.path).is_file():
+            return []  # it called nothing, so it needs no cassette to say so
+        cassette = self._loaded()
         used = {i for i, c in enumerate(cassette.calls) if c.used}
         mine = str(self.borrowed or self.path)
         for child in self.children():

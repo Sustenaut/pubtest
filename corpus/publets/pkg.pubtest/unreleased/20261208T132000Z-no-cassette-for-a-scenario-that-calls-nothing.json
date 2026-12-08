@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "A replayed scenario that calls nothing passes a 'wrote nothing' check without a cassette: recording one saves none, so asking what it made no longer fails it with 'no cassette for'."
+}
