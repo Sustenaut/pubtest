@@ -262,10 +262,21 @@ def pytest_bdd_before_scenario(request: pytest.FixtureRequest, feature: Any, sce
     request.getfixturevalue("pubtest_ctx").tape = tape
 
 
-def pytest_bdd_before_step(request: Any, feature: Any, scenario: Any, step: Any, step_func: Any) -> None:
+@pytest.hookimpl(wrapper=True)
+def pytest_bdd_before_step(request: Any, feature: Any, scenario: Any, step: Any, step_func: Any) -> Any:
+    """Counts the step, and fails the scenario's tape when another before-step hook raises
+    (a suite's own, say, that builds its GitHub worlds): pytest-bdd tells no step-error hook
+    then, and a tape that never heard would save an empty recording over the scenario's and
+    say it passed."""
     held = request.node.stash.get(_TAPE, None)
     if held is not None:
         held.step(step_func)
+    try:
+        return (yield)
+    except BaseException:
+        if held is not None:
+            held.failed = True
+        raise
 
 
 def pytest_bdd_step_error(request: Any, feature: Any, scenario: Any, step: Any, step_func: Any,

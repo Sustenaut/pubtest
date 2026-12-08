@@ -107,3 +107,16 @@ Feature: What the plugin gives a suite besides the steps
     Then 1 scenario passes
     And the hand-written cassette is as it was
 
+  Scenario: While recording, a scenario whose suite's before-step hook fails is not recorded and says it failed
+    Given a suite whose feature reads:
+      """
+      Feature: worlds
+        Scenario: a world that can't be built
+          When I run "true"
+      """
+    And its conftest fails every When before it runs
+    When the suite records with a recorded cassette for "inner/a-world-that-can-t-be-built.json"
+    Then 1 scenario fails
+    And the recorded cassette is as it was
+    And the results say "inner: a world that can't be built" failed
+
