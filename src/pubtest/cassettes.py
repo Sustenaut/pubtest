@@ -533,12 +533,14 @@ class Tape:
         self._use_clock = self.t.use_clock(clock=self.clock.now, sleep=self.clock.sleep, random=self.clock.random)
         self._use_clock.__enter__()
         child_cassette = self.borrowed or self.path
-        env = {CASSETTE: str(child_cassette), REPORT: str(self.report)}
+        # A program replays the scenario's cassette, even in a recording session, when the
+        # scenario does not record (one written by hand, or another's): never records over it.
+        env = {CASSETTE: str(child_cassette), REPORT: str(self.report), MODE: "replay"}
         if self.records:
             # A program records into a file of its own, which the scenario takes
             # as its recording when it makes no calls itself.
             env = {CASSETTE: str(self.work / "child.json"), CASSETTES: str(self.work.resolve()),
-                   REPORT: str(self.report)}
+                   REPORT: str(self.report), MODE: "record"}
         env["PYTHONPATH"] = os.pathsep.join(p for p in (str(CHILD), os.environ.get("PYTHONPATH")) if p)
         hook = f"--import={(CHILD / 'report.mjs').as_uri()}"
         env["NODE_OPTIONS"] = " ".join(p for p in (os.environ.get("NODE_OPTIONS"), hook) if p)

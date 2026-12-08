@@ -95,3 +95,15 @@ Feature: What the plugin gives a suite besides the steps
     When the suite runs with cassettes on and none recorded
     Then 1 scenario passes
 
+  Scenario: While recording, a program a hand-written cassette answers for replays it, never records over it
+    Given a suite whose feature reads:
+      """
+      Feature: written
+        Scenario: what the test org can't hold
+          When I run "printenv INTEGRATIONS_MODE"
+          Then it prints "replay"
+      """
+    When the suite records with a hand-written cassette for "inner/what-the-test-org-can-t-hold.json"
+    Then 1 scenario passes
+    And the hand-written cassette is as it was
+
