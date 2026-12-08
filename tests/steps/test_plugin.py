@@ -66,6 +66,49 @@ def records_written(pytester, inner_dir, monkeypatch, path):
     return pytester.runpytest()
 
 
+RECORDED = {"format": "integrations.cassette/1", "scenario": "recorded",
+            "current": {"recorded": {"at": "2000-01-01T00:00:00Z"}, "volatile": {},
+                        "calls": [{"kind": "program", "plugin": "tool", "operation": "run",
+                                   "request": {"argv": ["true"]}, "response": {"code": 0}}]},
+            "baseline": None}
+
+FAILING_HOOK = """
+def pytest_bdd_before_step(request, feature, scenario, step, step_func):
+    if step.type == "when":
+        raise RuntimeError("the world could not be built")
+"""
+
+
+@given("its conftest fails every When before it runs")
+def conftest_fails(pytester):
+    pytester.makeconftest(FAILING_HOOK)
+
+
+@when(parsers.parse('the suite records with a recorded cassette for "{path}"'), target_fixture="inner")
+def records_recorded(pytester, inner_dir, monkeypatch, path):
+    cassette = inner_dir / "cassettes" / path
+    cassette.parent.mkdir(parents=True)
+    cassette.write_text(json.dumps(RECORDED), encoding="utf-8")
+    monkeypatch.setenv("PUBTEST_CASSETTES", "1")
+    monkeypatch.setenv("PUBTEST_RECORD", "1")
+    monkeypatch.setenv("INTEGRATIONS_CASSETTES", str(inner_dir / "cassettes"))
+    monkeypatch.setenv("PUBTEST_RESULTS", str(inner_dir / "results.jsonl"))
+    return pytester.runpytest()
+
+
+@then("the recorded cassette is as it was")
+def recorded_kept(inner_dir):
+    (found,) = (inner_dir / "cassettes").rglob("*.json")
+    assert json.loads(found.read_text(encoding="utf-8")) == RECORDED, found.read_text(encoding="utf-8")
+
+
+@then(parsers.parse('the results say "{scenario}" failed'))
+def results_failed(inner_dir, scenario):
+    lines = [json.loads(line) for line in (inner_dir / "results.jsonl").read_text(encoding="utf-8").splitlines()]
+    said = [line["passed"] for line in lines if "passed" in line]
+    assert said == [False], lines
+
+
 @then("the hand-written cassette is as it was")
 def written_kept(inner_dir):
     (found,) = (inner_dir / "cassettes").rglob("*.json")
