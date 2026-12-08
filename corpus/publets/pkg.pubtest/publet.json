@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubtest 0.8.5 is released as v0.8.5 from commit a704d1ea5269970a0a4543fbb1910ec86802a41c.",
+      "content": "pubtest 0.8.6 is released as v0.8.6 from commit 3b9052721459b846c8a532e5eecc9093d04d9a09.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubtest",
-            "0.8.5",
+            "0.8.6",
             "",
             "",
-            "v0.8.5",
-            "a704d1ea5269970a0a4543fbb1910ec86802a41c"
+            "v0.8.6",
+            "3b9052721459b846c8a532e5eecc9093d04d9a09"
           ]
         ]
       },
-      "scope": "the published release v0.8.5 of pubtest",
+      "scope": "the published release v0.8.6 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "a704d1ea5269970a0a4543fbb1910ec86802a41c"
+          "revision": "3b9052721459b846c8a532e5eecc9093d04d9a09"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubtest 0.8.5 was released on 2026-12-08 from commit a704d1ea5269970a0a4543fbb1910ec86802a41c with these changes.",
+      "content": "pubtest 0.8.6 was released on 2026-12-08 from commit 3b9052721459b846c8a532e5eecc9093d04d9a09 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,18 +58,18 @@
         "rows": [
           [
             "fixed",
-            "A replayed scenario that calls nothing passes a 'wrote nothing' check without a cassette: recording one saves none, so asking what it made no longer fails it with 'no cassette for'."
+            "While recording, a program run by a scenario whose cassette is written by hand (or borrowed) replays that cassette instead of recording over it: the session's INTEGRATIONS_MODE=record no longer reaches it."
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.5 of pubtest",
+      "scope": "the published release v0.8.6 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "a704d1ea5269970a0a4543fbb1910ec86802a41c"
+          "revision": "3b9052721459b846c8a532e5eecc9093d04d9a09"
         }
       ]
     }
