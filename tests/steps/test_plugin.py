@@ -1,5 +1,6 @@
 """Steps for python-features/plugin.feature: small suites run with pytester."""
 
+import json
 import re
 
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -47,6 +48,28 @@ def runs_replaying(pytester, inner_dir, monkeypatch):
     monkeypatch.delenv("PUBTEST_RECORD", raising=False)
     (inner_dir / "cassettes").mkdir()
     return pytester.runpytest()
+
+
+WRITTEN = {"format": "integrations.cassette/1", "scenario": "written",
+           "current": {"recorded": {"source": "written", "to_record": "in an org the test org is not"},
+                       "volatile": {}, "calls": []}, "baseline": None}
+
+
+@when(parsers.parse('the suite records with a hand-written cassette for "{path}"'), target_fixture="inner")
+def records_written(pytester, inner_dir, monkeypatch, path):
+    cassette = inner_dir / "cassettes" / path
+    cassette.parent.mkdir(parents=True)
+    cassette.write_text(json.dumps(WRITTEN), encoding="utf-8")
+    monkeypatch.setenv("PUBTEST_CASSETTES", "1")
+    monkeypatch.setenv("PUBTEST_RECORD", "1")
+    monkeypatch.setenv("INTEGRATIONS_CASSETTES", str(inner_dir / "cassettes"))
+    return pytester.runpytest()
+
+
+@then("the hand-written cassette is as it was")
+def written_kept(inner_dir):
+    (found,) = (inner_dir / "cassettes").rglob("*.json")
+    assert json.loads(found.read_text(encoding="utf-8")) == WRITTEN, found.read_text(encoding="utf-8")
 
 
 @when(parsers.parse('the suite runs with "{a}" "{b}"'), target_fixture="inner")

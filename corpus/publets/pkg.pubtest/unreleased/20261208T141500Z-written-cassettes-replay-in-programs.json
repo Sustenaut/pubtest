@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "While recording, a program run by a scenario whose cassette is written by hand (or borrowed) replays that cassette instead of recording over it: the session's INTEGRATIONS_MODE=record no longer reaches it."
+}
