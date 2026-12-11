@@ -50,6 +50,7 @@
     {
       "plugin": "bitwarden.secrets",
       "paths": [
+        "pubrules.json",
         "src/pubtest/record_branch.py"
       ],
       "mode": "required"
