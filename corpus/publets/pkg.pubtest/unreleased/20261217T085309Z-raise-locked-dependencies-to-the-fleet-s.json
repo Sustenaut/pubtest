@@ -1,0 +1,4 @@
+{
+  "category": "security",
+  "change": "Raise locked dependencies to the fleet's advisory floors"
+}
