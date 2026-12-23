@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubtest 0.8.7 is released as v0.8.7 from commit c21040016222af560724aeab873587eb787e65f7.",
+      "content": "pubtest 0.8.8 is released as v0.8.8 from commit 314ac6cf17226151eb9db5668760adda0762ad48.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubtest",
-            "0.8.7",
+            "0.8.8",
             "",
             "",
-            "v0.8.7",
-            "c21040016222af560724aeab873587eb787e65f7"
+            "v0.8.8",
+            "314ac6cf17226151eb9db5668760adda0762ad48"
           ]
         ]
       },
-      "scope": "the published release v0.8.7 of pubtest",
+      "scope": "the published release v0.8.8 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "c21040016222af560724aeab873587eb787e65f7"
+          "revision": "314ac6cf17226151eb9db5668760adda0762ad48"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubtest 0.8.7 was released on 2026-12-08 from commit c21040016222af560724aeab873587eb787e65f7 with these changes.",
+      "content": "pubtest 0.8.8 was released on 2026-12-23 from commit 314ac6cf17226151eb9db5668760adda0762ad48 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,24 +57,94 @@
         ],
         "rows": [
           [
-            "fixed",
-            "While recording, a scenario that a suite's own before-step hook fails (building its GitHub worlds, say) is reported failed, so `record-branch --failed` records it again, and its existing cassette is kept: before, the tape never heard of the failure, saved an empty recording over the cassette and said the scenario passed."
+            "security",
+            "Raise locked dependencies to the fleet's advisory floors"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.7 of pubtest",
+      "scope": "the published release v0.8.8 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "c21040016222af560724aeab873587eb787e65f7"
+          "revision": "314ac6cf17226151eb9db5668760adda0762ad48"
+        }
+      ]
+    },
+    "security": {
+      "class": "archival",
+      "content": "pubtest 0.8.8 passed these security checks before release on 2026-12-23.",
+      "data": {
+        "columns": [
+          {
+            "name": "kind"
+          },
+          {
+            "name": "name"
+          },
+          {
+            "name": "command"
+          },
+          {
+            "name": "tool"
+          },
+          {
+            "name": "result"
+          }
+        ],
+        "rows": [
+          [
+            "approval",
+            "approved_by",
+            "",
+            "",
+            "schryer"
+          ],
+          [
+            "approval",
+            "approval",
+            "",
+            "",
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/51367996691"
+          ],
+          [
+            "approval",
+            "approved_plan",
+            "",
+            "",
+            "88d40b96a4ed3da8542965c61c5020238c5503c4bf482e766e802a0e629f2c1b"
+          ],
+          [
+            "approval",
+            "approved_sha",
+            "",
+            "",
+            "314ac6cf17226151eb9db5668760adda0762ad48"
+          ],
+          [
+            "approval",
+            "cut_sha",
+            "",
+            "",
+            "314ac6cf17226151eb9db5668760adda0762ad48"
+          ]
+        ]
+      },
+      "depends": [
+        "#identity"
+      ],
+      "scope": "the published release v0.8.8 of pubtest",
+      "sources": [
+        {
+          "ref": "pubtest",
+          "revision": "314ac6cf17226151eb9db5668760adda0762ad48"
         }
       ]
     }
   },
-  "created": "2026-12-08T00:00:00Z",
+  "created": "2026-12-23T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
@@ -89,6 +159,14 @@
       "items": [
         {
           "ref": "#release"
+        }
+      ]
+    },
+    {
+      "heading": "Security",
+      "items": [
+        {
+          "ref": "#security"
         }
       ]
     }
