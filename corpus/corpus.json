@@ -5,7 +5,7 @@
   "parents": [
     {
       "alias": "base",
-      "path": "/home/david/git/publet-corpus"
+      "path": "../../publet-corpus"
     }
   ]
 }
