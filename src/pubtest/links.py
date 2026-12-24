@@ -29,9 +29,11 @@ from . import cassettes
 
 FORMAT = 1
 CACHES = {"cache", "lru_cache"}
-# What a run or a build leaves, and what is never the package's: not compared.
-SKIPPED = {".git", ".venv", ".env", ".publet", "__pycache__", ".pytest_cache", ".hypothesis", ".ruff_cache",
-           "coverage", "target", "build", "dist", "node_modules"}
+# What is never compared: git's own, the environment, the tools' caches.
+LEFT = {".git", ".venv", ".env", ".publet", "__pycache__", ".pytest_cache", ".hypothesis", ".ruff_cache",
+        "node_modules"}
+# What a run or a build leaves, by its usual name, where no git says what it ignores.
+BUILT = {"coverage", "target", "build", "dist"}
 Function = ast.FunctionDef | ast.AsyncFunctionDef
 
 
@@ -110,13 +112,14 @@ class Source:
 
     root: Path
     modules: dict[str, Path]  # by dotted name; a package by its own, for its __init__
+    derived: set[Path] = field(default_factory=set)  # files made from the modules
 
 
 def _directories(root: Path, name: str) -> list[Path]:
     """The packages a name coverage measures stands for: the package of that
     name, under src/ or at the root, or those in the directory of that name."""
-    for base in (root / "src", root):
-        directory = base.joinpath(*name.split("."))
+    named = [root / name] if "/" in name else [base.joinpath(*name.split(".")) for base in (root / "src", root)]
+    for directory in named:
         if (directory / "__init__.py").is_file():
             return [directory]
     inside = root / name
@@ -126,7 +129,7 @@ def _directories(root: Path, name: str) -> list[Path]:
 def read(root: Path) -> Source:
     """The modules of the packages the suite measures: pyproject.toml's
     `[tool.pubtest] packages`, else what coverage measures (`source` and
-    `source_pkgs`), else the project's own name."""
+    `source_pkgs`, in pyproject.toml), else the project's own name."""
     path = root / "pyproject.toml"
     config = tomllib.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     tool = config.get("tool", {})
@@ -140,8 +143,9 @@ def read(root: Path) -> Source:
             if "__pycache__" not in parts:
                 modules[".".join(parts[:-1] if parts[-1] == "__init__" else parts)] = module
     if not modules:
-        raise NoLinks(f"no Python package under {root}: name it in pyproject.toml's [tool.pubtest] packages")
-    return Source(root, modules)
+        raise NoLinks(f"no Python package under {root}: name it in pyproject.toml's [tool.pubtest] packages, "
+                      "or [tool.coverage.run] (no other coverage configuration is read)")
+    return Source(root, modules, {root / name for name in tool.get("pubtest", {}).get("derived", [])})
 
 
 def _imports(source: Source, name: str) -> set[str]:
@@ -167,31 +171,35 @@ def _known(source: Source, module: str) -> str | None:
     return module or None
 
 
-def _items_record(path: Path) -> bool:
-    """Whether a file is the items.json pubdep writes beside a package's
-    `__init__`: made from the code, so it changes with every edit."""
-    if path.name != "items.json" or not (path.parent / "__init__.py").is_file():
-        return False
-    try:
-        return {"format", "package", "items"} <= json.loads(path.read_text(encoding="utf-8")).keys()
-    except (ValueError, AttributeError):
-        return False
+def _ignored(top: Path) -> set[Path] | None:
+    """What git ignores under a directory: files, and directories whole. None
+    where there is no git, or no repository."""
+    if not cassettes._git(top, "rev-parse", "--git-dir"):
+        return None
+    listed = cassettes._git(top, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+    return {top / name for name in listed.split("\0") if name}
+
+
+def _tree(top: Path) -> Iterator[Path]:
+    """The files under a directory, without what a run or a build leaves."""
+    ignored = _ignored(top) if top.is_dir() else None
+    skipped = LEFT if ignored is not None else LEFT | BUILT
+    for directory, inner, names in os.walk(top):
+        for found in (inner, names):
+            found[:] = sorted(name for name in found if name not in skipped and not name.endswith(".egg-info")
+                              and Path(directory, name) not in (ignored or ()))
+        yield from (path for path in (Path(directory, name) for name in names) if path.is_file())
 
 
 def _others(source: Source) -> dict[str, str]:
-    """Every file but the packages' modules, since a test may read any of them:
-    the source tree's, and the recorded answers in the data repository beside it."""
-    left = set(source.modules.values())
-    out = {}
+    """Every file but the packages' modules and what is derived from them, since
+    a test may read any of them: the source tree's, and the recorded answers in
+    the data repository beside it."""
+    left = set(source.modules.values()) | source.derived
     recorded = cassettes.settings(source.root).cassettes
-    for top in (source.root, *([recorded] if recorded and not recorded.is_relative_to(source.root) else [])):
-        for directory, inner, names in os.walk(top):
-            inner[:] = sorted(name for name in inner if name not in SKIPPED and not name.endswith(".egg-info"))
-            for name in sorted(names):
-                path = Path(directory, name)
-                if name not in SKIPPED and path not in left and path.is_file() and not _items_record(path):
-                    out[os.path.relpath(path, source.root)] = hashlib.sha256(path.read_bytes()).hexdigest()
-    return out
+    beside = [recorded] if recorded and not recorded.is_relative_to(source.root) else []
+    return {os.path.relpath(path, source.root): hashlib.sha256(path.read_bytes()).hexdigest()
+            for top in (source.root, *beside) for path in _tree(top) if path not in left}
 
 
 def _relative(root: Path, path: str) -> str:
@@ -329,7 +337,7 @@ def described(links: dict[str, Any], tests: set[int]) -> list[str]:
     groups: dict[tuple[str, str], dict[str, int]] = {}
     for at in tests:
         test = links["tests"][at]
-        named = groups.setdefault((test.get("feature", test["module"]), test.get("rule", "")), {})
+        named = groups.setdefault((test.get("feature", f"{test['module']} (pytest)"), test.get("rule", "")), {})
         title = test.get("scenario", test["id"].split("::", 1)[-1])
         named[title] = named.get(title, 0) + 1
     out = []

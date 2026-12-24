@@ -38,6 +38,15 @@ Feature: Which tests run which code
       And the result includes "functions no test runs: forgotten, known"
       And the result includes "A loaf of bread"
 
+    Scenario: A test with no feature is shown by its module
+      When I run pubtest "explain names:plain"
+      Then the result is:
+        """
+        linked.names:plain
+        tests/steps/test_names.py (pytest)
+          test_plain
+        """
+
     Scenario: A function no test runs says so
       When I run pubtest "explain linked.rates:forgotten"
       Then the result includes "no test runs it"
@@ -142,21 +151,30 @@ Feature: Which tests run which code
       When I run pubtest "tests"
       Then the result includes "nothing changed since the links were made"
 
-    Scenario: Nor is pubdep's record of the code, which every edit rewrites
-      Given "src/linked/items.json" gains the line "{"format": 2, "package": {}, "items": {}}" in the copy
+    Scenario: Nor is a file git ignores
+      Given the copy is a git repository that ignores "src/linked/made.json"
+      And "src/linked/made.json" gains the line "1" in the copy
       When I run pubtest "tests"
       Then the result includes "nothing changed since the links were made"
 
-    Scenario Outline: An items.json that holds <what> is compared
-      Given "src/linked/items.json" gains the line "<line>" in the copy
+    Scenario Outline: A file git doesn't ignore is compared, <what>
+      Given the copy is a git repository that ignores "made.json"
+      And "<path>" gains the line "1" in the copy
       When I run pubtest "tests --args"
       Then the result is "."
 
       Examples:
-        | what             | line         |
-        | something else   | {"items": 1} |
-        | no object        | [1]          |
-        | no JSON          | items        |
+        | what                       | path                  |
+        | whatever its name          | src/linked/items.json |
+        | in a directory named build | build/notes.txt       |
+
+    Scenario: Nor is a committed file the project says is made from its code
+      Given "pyproject.toml" gains the line "[tool.pubtest]" in the copy
+      And "pyproject.toml" gains the line "derived = ["src/linked/items.json"]" in the copy
+      And the copy is linked again
+      And "src/linked/items.json" gains the line "1" in the copy
+      When I run pubtest "tests"
+      Then the result includes "nothing changed since the links were made"
 
     Scenario: A recorded answer in the data repository beside it runs everything
       Given "../linked-data/integrations/cassettes/prices/a-label.json" gains the line "{}" in the copy
@@ -241,6 +259,7 @@ Feature: Which tests run which code
       Examples:
         | named                                   | old                     | new                 |
         | in the directory coverage measures      | source_pkgs = ["linked"] | source = ["src"]   |
+        | at the path coverage measures           | source_pkgs = ["linked"] | source = ["./src/linked/"] |
         | of the project's name, when nothing else says | source_pkgs = ["linked"] | # none       |
 
     Scenario: The packages are those pyproject.toml's own table names

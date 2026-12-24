@@ -45,12 +45,16 @@ def _pubtest(line: str, root: Path) -> str:
     return said.getvalue().rstrip("\n") + (f"\nexit {code}" if code else "")
 
 
+def _traced(root: Path) -> None:
+    _suite(root, "-p", "pubtest.trace")
+    assert "6 tests linked" in _pubtest("links", root)
+
+
 @pytest.fixture(scope="session")
 def traced(tmp_path_factory) -> Path:
     root = tmp_path_factory.mktemp("traced") / "linked"
     shutil.copytree(FIXTURE, root, ignore=shutil.ignore_patterns("__pycache__"))
-    _suite(root, "-p", "pubtest.trace")
-    assert "5 tests linked" in _pubtest("links", root)
+    _traced(root)
     return root
 
 
@@ -79,6 +83,19 @@ def replaced(pubtest_ctx, path, old, new):
 @given(phrase('"{path}" is removed from the copy'))
 def removed(pubtest_ctx, path):
     (pubtest_ctx.copy / path).unlink()
+
+
+@given(phrase('the copy is a git repository that ignores "{line}"'))
+def git_ignores(pubtest_ctx, line):
+    """Its links are made again, with git there to say what is the tree's."""
+    subprocess.run(["git", "init", "-q", str(pubtest_ctx.copy)], check=True)
+    (pubtest_ctx.copy / ".gitignore").write_text(f"/coverage/\n{line}\n", encoding="utf-8")
+    linked_again(pubtest_ctx)
+
+
+@given("the copy is linked again")
+def linked_again(pubtest_ctx):
+    _traced(pubtest_ctx.copy)
 
 
 @given("the copy's suite ran without the plugin")

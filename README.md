@@ -155,7 +155,8 @@ tests/features/prices.feature
 
 The modules are those of the packages coverage measures (`source` or
 `source_pkgs` in pyproject.toml), unless `[tool.pubtest] packages` names
-others. The plugin refuses coverage's other core, which on Python 3.14 tells
+others. No other coverage configuration (`.coveragerc`, `setup.cfg`, `tox.ini`)
+is read: such a project names its packages. The plugin refuses coverage's other core, which on Python 3.14 tells
 only the first test of a line. Workers of pytest-xdist are traced, and so are
 the Python programs a test starts, where coverage has `patch = ["subprocess"]`.
 The coverage version it needs is in the extra `pubtestrules[links]`.
@@ -172,13 +173,27 @@ one that ran. What it says depends on what changed:
 | a feature or a module of steps | the whole test module |
 | any other file of the source tree (a template, a lock, README.md), or a recorded answer | the whole suite |
 
-What a run or a build leaves (`.venv`, `coverage`, `target`) is not compared,
-nor is pubdep's items.json, which every edit rewrites.
+What git ignores is not compared; where there is no git, what a run or a build
+leaves under its usual name (`coverage`, `target`) is not. A committed file
+that is made from the code, so that every edit rewrites it, would call for the
+whole suite each time: name it in `[tool.pubtest] derived`, as a list of paths.
 
 They choose what to run first. A test can depend on code it did not run when
 the links were made: through a fixture shared by a session, or a module
 imported by name (importlib, `__getattr__`), which no import statement shows.
-So CI still runs the whole suite. The npm package has no links yet.
+So CI still runs the whole suite. A function written on one line is linked to
+a test that imports its module in its own body, though the test may not call it.
+The npm package has no links yet.
+
+`coverage/links.json` is for other programs too. Its shape is format 1, and a
+change to the shape is a new format:
+
+| Key | Holds |
+|---|---|
+| `format` | 1 |
+| `tests` | a list, each with `id` (pytest's) and `module` (its file); a scenario's also `feature`, `line` and `scenario`, and under a Gherkin `Rule`, `rule` (its name) and `tags` (the rule's, without `@`) |
+| `modules` | by dotted name: `outline`, the hash of the module without its functions' bodies, and `functions`, by dotted name in the module, each with its `hash` and `tests`, positions in `tests` |
+| `files` | the hash of every other file compared, by its path from the root |
 
 ## Developing
 
