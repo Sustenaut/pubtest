@@ -105,7 +105,7 @@ const fs = require("node:fs");
 fs.appendFileSync(${JSON.stringify(this.log)}, JSON.stringify({ name: ${JSON.stringify(name)}, args: process.argv.slice(2) }) + "\\n");
 ${body}
 `);
-    fs.chmodSync(file, 0o755);
+    fs.chmodSync(file, 0o700);
   }
   add(name, out = "", err = "", code = 0) {
     this.script(name, `process.stdout.write(${JSON.stringify(out)}); process.stderr.write(${JSON.stringify(err)}); process.exitCode = ${code};`);
@@ -401,7 +401,7 @@ export const STEPS = [
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.cpSync(origin, target, { recursive: true });
   }],
-  ["Given", "the file {string} is executable", (ctx, p) => fs.chmodSync(at(ctx, p), 0o755)],
+  ["Given", "the file {string} is executable", (ctx, p) => fs.chmodSync(at(ctx, p), 0o700)],
   ["Given", "the file {string} is removed", (ctx, p) => fs.rmSync(at(ctx, p), { recursive: true, force: true })],
   ["When", "the file {string} changes to:", (ctx, p, doc) => write(ctx, p, `${doc}\n`)],
   ["Then", "the file {string} exists", (ctx, p) => check(fs.existsSync(at(ctx, p)), `there is no ${p}`)],

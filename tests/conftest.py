@@ -324,7 +324,7 @@ def list_declared(ctx, given):
 @when("I make the directories of two scenarios with the umask 0")
 def private_directories(ctx, tmp_path):
     def make():
-        before = os.umask(0)
+        before = os.umask(0)  # NOSONAR: on purpose, the loosest umask must still give 700
         try:
             made = [shims.private(tmp_path / name) for name in ("a", "b")]
         finally:
