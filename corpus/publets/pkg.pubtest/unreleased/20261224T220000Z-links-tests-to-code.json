@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "`pubtest links` links each function of a Python package to the tests that ran it, from a suite traced with the pytest plugin `pubtest.trace`; `pubtest explain` shows a module's links, by feature and Gherkin rule, and `pubtest tests` names the tests to run for what changed since. A `@rule:` tag names a rule and is not a pytest marker"
-}

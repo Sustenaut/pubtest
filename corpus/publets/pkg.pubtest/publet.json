@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubtest 0.8.8 is released as v0.8.8 from commit 314ac6cf17226151eb9db5668760adda0762ad48.",
+      "content": "pubtest 0.8.9 is released as v0.8.9 from commit b3f585c0b7c843076ea81f0fdf94447d6d4bc77f.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubtest",
-            "0.8.8",
+            "0.8.9",
             "",
             "",
-            "v0.8.8",
-            "314ac6cf17226151eb9db5668760adda0762ad48"
+            "v0.8.9",
+            "b3f585c0b7c843076ea81f0fdf94447d6d4bc77f"
           ]
         ]
       },
-      "scope": "the published release v0.8.8 of pubtest",
+      "scope": "the published release v0.8.9 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "314ac6cf17226151eb9db5668760adda0762ad48"
+          "revision": "b3f585c0b7c843076ea81f0fdf94447d6d4bc77f"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubtest 0.8.8 was released on 2026-12-23 from commit 314ac6cf17226151eb9db5668760adda0762ad48 with these changes.",
+      "content": "pubtest 0.8.9 was released on 2026-12-24 from commit b3f585c0b7c843076ea81f0fdf94447d6d4bc77f with these changes.",
       "data": {
         "columns": [
           {
@@ -57,25 +57,25 @@
         ],
         "rows": [
           [
-            "security",
-            "Raise locked dependencies to the fleet's advisory floors"
+            "added",
+            "`pubtest links` links each function of a Python package to the tests that ran it, from a suite traced with the pytest plugin `pubtest.trace`; `pubtest explain` shows a module's links, by feature and Gherkin rule, and `pubtest tests` names the tests to run for what changed since. A `@rule:` tag names a rule and is not a pytest marker"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.8 of pubtest",
+      "scope": "the published release v0.8.9 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "314ac6cf17226151eb9db5668760adda0762ad48"
+          "revision": "b3f585c0b7c843076ea81f0fdf94447d6d4bc77f"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubtest 0.8.8 passed these security checks before release on 2026-12-23.",
+      "content": "pubtest 0.8.9 passed these security checks before release on 2026-12-24.",
       "data": {
         "columns": [
           {
@@ -107,44 +107,44 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/51367996691"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/51685246004"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "88d40b96a4ed3da8542965c61c5020238c5503c4bf482e766e802a0e629f2c1b"
+            "895a5cc822446fc81f9a60a2c37ac2cd376dfe84c3a5177bbe8a2b7392c26a19"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "314ac6cf17226151eb9db5668760adda0762ad48"
+            "b3f585c0b7c843076ea81f0fdf94447d6d4bc77f"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "314ac6cf17226151eb9db5668760adda0762ad48"
+            "b3f585c0b7c843076ea81f0fdf94447d6d4bc77f"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.8 of pubtest",
+      "scope": "the published release v0.8.9 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "314ac6cf17226151eb9db5668760adda0762ad48"
+          "revision": "b3f585c0b7c843076ea81f0fdf94447d6d4bc77f"
         }
       ]
     }
   },
-  "created": "2026-12-23T00:00:00Z",
+  "created": "2026-12-24T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
