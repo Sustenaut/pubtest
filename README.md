@@ -126,11 +126,82 @@ modules (`cassettes.py`, `cli.py`, `_child/`, `steps/integrations.py`, and
 for Node `js/cassettes.js` and `js/cli.js`, in
 pubrules.json's `sonar-args`): their coverage is integrations' suite's.
 
+## Links: which tests run which code
+
+A Python suite can note, as it runs, which test ran each line. pubtest turns
+that into links from each function to its tests, so a person or an agent about
+to change something can ask what it does and what to run, rather than work it
+out by reading.
+
+```sh
+cd tests && COVERAGE_CORE=ctrace coverage run -m pytest -p pubtest.trace   # and coverage combine
+pubtest links                     # write coverage/links.json from it
+pubtest explain prices            # a module: what it imports, what imports it, its tests
+pubtest explain prices:gross      # one function
+pubtest tests                     # what changed since, and the tests to run for it
+pubtest tests --args              # the same as pytest's arguments
+```
+
+The answer names scenarios by feature and by the Gherkin `Rule` they stand
+under, so a rule leads to the code that keeps it and code to the rule:
+
+```text
+shop.rates:rate
+tests/features/prices.feature
+  Rule: Food is taxed at the lower rate
+    A loaf of bread
+    The program prices food
+```
+
+The modules are those of the packages coverage measures (`source` or
+`source_pkgs` in pyproject.toml), unless `[tool.pubtest] packages` names
+others. No other coverage configuration (`.coveragerc`, `setup.cfg`, `tox.ini`)
+is read: such a project names its packages. The plugin refuses coverage's other core, which on Python 3.14 tells
+only the first test of a line. Workers of pytest-xdist are traced, and so are
+the Python programs a test starts, where coverage has `patch = ["subprocess"]`.
+The coverage version it needs is in the extra `pubtestrules[links]`.
+
+The links are measured, never declared, so they cannot name a test that does
+not run the code. They live in `coverage/links.json`, are not committed, and
+go out of date with the code: `pubtest tests` compares each function with the
+one that ran. What it says depends on what changed:
+
+| Changed | Tests to run |
+|---|---|
+| a function | those that ran it |
+| a module's own statements, a function they call, or a cached one | those of the module and of every module that imports it |
+| a feature or a module of steps | the whole test module |
+| any other file of the source tree (a template, a lock, README.md), or a recorded answer | the whole suite |
+
+What git ignores is not compared; where there is no git, what a run or a build
+leaves under its usual name (`coverage`, `target`) is not. A committed file
+that is made from the code, so that every edit rewrites it, would call for the
+whole suite each time: name it in `[tool.pubtest] derived`, as a list of paths.
+
+They choose what to run first. A test can depend on code it did not run when
+the links were made: through a fixture shared by a session, or a module
+imported by name (importlib, `__getattr__`), which no import statement shows.
+So CI still runs the whole suite. A function written on one line is linked to
+a test that imports its module in its own body, though the test may not call it.
+The npm package has no links yet.
+
+`coverage/links.json` is for other programs too. Its shape is format 1, and a
+change to the shape is a new format:
+
+| Key | Holds |
+|---|---|
+| `format` | 1 |
+| `tests` | a list, each with `id` (pytest's) and `module` (its file); a scenario's also `feature`, `line` and `scenario`, and under a Gherkin `Rule`, `rule` (its name) and `tags` (the rule's, without `@`) |
+| `modules` | by dotted name: `outline`, the hash of the module without its functions' bodies, and `functions`, by dotted name in the module, each with its `hash` and `tests`, positions in `tests` |
+| `files` | the hash of every other file compared, by its path from the root |
+
 ## Developing
 
 ```sh
 make venv && npm ci --ignore-scripts
 make functional      # the features under pytest-bdd, with coverage
+make links           # make functional, then link each function to its tests
+make retest          # the tests for what changed since
 npm test             # the same features under cucumber-js, then quickpickle
 ```
 

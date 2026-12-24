@@ -15,6 +15,10 @@ requires-python = ">=3.11"
 authors = [{ name = "David Schryer", email = "schryer@gmail.com" }]
 dependencies = ["pytest>=8", "pytest-bdd>=8.1"]
 
+# What `pubtest links` and the plugin pubtest.trace need; a suite has them already.
+[project.optional-dependencies]
+links = ["coverage>=7.10,<8", "pytest>=8.2"]
+
 [project.scripts]
 pubtest = "pubtest.cli:main"
 
