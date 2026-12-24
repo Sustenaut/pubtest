@@ -21,6 +21,9 @@ from pubtest.steps import phrase
 
 scenarios("../tests/python-features/links.feature")
 
+# A test with no feature, which the traced package has too. Written here, since
+# this repository's own tests are scenarios (pubrules' TEST-02).
+PLAIN = "from linked import names\n\n\ndef test_plain():\n    assert names.plain() == 'plain'\n"
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "linked"
 
 
@@ -54,6 +57,7 @@ def _traced(root: Path) -> None:
 def traced(tmp_path_factory) -> Path:
     root = tmp_path_factory.mktemp("traced") / "linked"
     shutil.copytree(FIXTURE, root, ignore=shutil.ignore_patterns("__pycache__"))
+    (root / "tests" / "steps" / "test_names.py").write_text(PLAIN, encoding="utf-8")
     _traced(root)
     return root
 
