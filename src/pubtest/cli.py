@@ -7,6 +7,9 @@
     pubtest record --rename OLD NEW      move a scenario's cassette to its new name
     pubtest record-branch BRANCH         record a branch, check, ask, push (record_branch.py)
     pubtest cassettes --written          the cassettes written by hand, unproven against GitHub
+    pubtest links                        link each function to the tests that ran it (links.py)
+    pubtest explain MODULE[:FUNCTION]    what imports it, and the tests that run it
+    pubtest tests [--args]               the tests to run for what changed since the links
 
 It runs the repository's suite with PUBTEST_RECORD=1: pytest-bdd for a Python
 repository, cucumber-js for a Node one (pubrules.json's ci.language, else this
@@ -23,6 +26,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from . import cassettes, shims
 from .core import repository
@@ -285,6 +289,64 @@ def listing(argv: list[str]) -> int:
     return bad
 
 
+LINKED = ("links", "explain", "tests")
+
+
+def linked(argv: list[str]) -> int:
+    """`pubtest links`, `explain` and `tests`: write or read coverage/links.json."""
+    from . import links  # noqa: PLC0415
+    parser = argparse.ArgumentParser(prog="pubtest", allow_abbrev=False)
+    commands = parser.add_subparsers(dest="command", required=True)
+    make = commands.add_parser("links", allow_abbrev=False, help="link each function to the tests that ran it")
+    make.add_argument("--data", type=Path, help="the traced run's coverage data (default: coverage/.coverage)")
+    explain = commands.add_parser("explain", allow_abbrev=False, help="what a module or function is linked to")
+    explain.add_argument("name", help="a module, or one of its functions as MODULE:FUNCTION")
+    wanted = commands.add_parser("tests", allow_abbrev=False, help="the tests for what changed since the links")
+    wanted.add_argument("--args", action="store_true", help="print pytest's arguments, one a line, and nothing else")
+    for command in (make, explain, wanted):
+        command.add_argument("--links", type=Path, help="the links file (default: coverage/links.json)")
+        command.add_argument("--root", type=Path, default=Path.cwd(), help="the source tree (default: here)")
+    args = parser.parse_args(argv)
+    root = args.root.resolve()
+    path = args.links or root / "coverage" / "links.json"
+    try:
+        source = links.read(root)
+        if args.command == "links":
+            record = links.record(source, args.data or root / "coverage" / ".coverage")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(links.dump(record), encoding="utf-8")
+            functions = [f for module in record["modules"].values() for f in module["functions"].values()]
+            print(f"{len(record['tests'])} tests linked to {sum(bool(f['tests']) for f in functions)} "
+                  f"of {len(functions)} functions")
+        elif args.command == "explain":
+            print("\n".join(links.explained(source, links.load(path), args.name)))
+        else:
+            _tests(source, links.load(path), args.args)
+    except links.NoLinks as failed:
+        print(f"pubtest {args.command}: {failed}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _tests(source: Any, record: dict[str, Any], as_arguments: bool) -> None:
+    from . import links  # noqa: PLC0415
+    found = links.changed(source, record)
+    if as_arguments:
+        _, suite = runner(source.root, "python")
+        print("\n".join(links.arguments(record, found, source.root, suite)))
+        return
+    if not (found.code or found.everything or found.modules):
+        print("nothing changed since the links were made")
+        return
+    for title, lines in (("changed", found.code), ("no test runs", found.untested),
+                         ("run the whole suite: no link covers", found.everything),
+                         ("run whole", sorted(found.modules)),
+                         ("run", links.described(record, found.tests))):
+        if lines:
+            print(f"{title}:")
+            print("\n".join(f"  {line}" for line in lines))
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if not argv or argv[0] in ("-h", "--help"):
@@ -295,8 +357,10 @@ def main(argv: list[str] | None = None) -> int:
         return record_branch.main(argv[1:])
     if argv[0] == "cassettes":
         return listing(argv[1:])
+    if argv[0] in LINKED:
+        return linked(argv)
     if argv[0] != "record":
-        return _fail(f"no command {argv[0]!r}: pubtest record, pubtest record-branch or pubtest cassettes", 2)
+        return _fail(f"no command {argv[0]!r}: pubtest record, record-branch, cassettes, links, explain or tests", 2)
     return record(argv[1:])
 
 

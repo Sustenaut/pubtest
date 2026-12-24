@@ -49,6 +49,9 @@ pytest_plugins = [
     "pubtest.steps.integrations",
 ]
 
+# Tags that carry a value for pubtest or its readers, not a pytest marker.
+NOT_MARKERS = ("@cassette:", "@rule:")
+
 # The test customers packages register (`pubtest.customers`), by name.
 CUSTOMERS: dict[str, Any] = {}
 
@@ -184,7 +187,7 @@ def pytest_configure(config: pytest.Config) -> None:
                 stripped = line.strip()
                 if stripped.startswith("@"):
                     tags.update(t[1:] for t in stripped.split() if t.startswith("@") and not
-                                t.startswith("@cassette:"))
+                                t.startswith(NOT_MARKERS))
     for tag in sorted(tags):
         config.addinivalue_line("markers", f"{tag}: a feature-file tag")
 
@@ -230,8 +233,9 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_bdd_apply_tag(tag: str, function: Any) -> Any:
-    """@cassette:PATH says which cassette a scenario replays: not a marker."""
-    return function if tag.startswith("cassette:") else None
+    """@cassette:PATH says which cassette a scenario replays, and @rule:ID names a
+    rule: neither is a marker."""
+    return function if f"@{tag}".startswith(NOT_MARKERS) else None
 
 
 def pytest_collection_finish(session: pytest.Session) -> None:
