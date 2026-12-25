@@ -185,6 +185,35 @@ So CI still runs the whole suite. A function written on one line is linked to
 a test that imports its module in its own body, though the test may not call it.
 The npm package has no links yet.
 
+### Rust
+
+A suite that drives a Rust workspace's programs is traced the same way, with
+the compiler's own coverage in place of Python's. Build the programs with it,
+in a directory of their own, and give the suite one for the profiles:
+
+```sh
+rustup component add llvm-tools         # once; for the toolchain rust-toolchain.toml pins
+export RUSTC_WORKSPACE_WRAPPER=...      # a script: exec "$@" -Cinstrument-coverage
+LLVM_PROFILE_FILE=/dev/null cargo build --target-dir target/traced
+cd tests && DEMO_BIN_DIR=../target/traced/debug PUBTEST_PROFILES=../coverage/profiles pytest -p pubtest.trace
+pubtest links                           # from coverage/profiles and target/traced/debug
+```
+
+The wrapper keeps the coverage to the workspace's own crates;
+`RUSTFLAGS=-Cinstrument-coverage` works too, with far larger profiles. Remove
+coverage/profiles before a new run. `links`, `explain` and `tests` then answer
+as above, for a tree with a Cargo.toml and no pyproject.toml:
+
+- A module is `crate.module` (`demo.rates`), the crate's root `demo`, and a
+  main.rs beside a lib.rs `demo.main`. A function of a type is `Type.name`.
+- A crate's constants and statics, and a function one of them is made by, are
+  the module's own statements. So are doc comments, since clap prints them.
+- What only `cargo test` runs is not linked and not compared: `#[cfg(test)]`,
+  and a crate's tests/, benches/ and examples/. Run `cargo test` for those.
+- A program ended by a signal leaves no profile, so what it ran is not linked.
+- Files made from the code are listed in Cargo.toml, as `derived` in
+  `[workspace.metadata.pubtest]` or `[package.metadata.pubtest]`.
+
 `coverage/links.json` is for other programs too. Its shape is format 1, and a
 change to the shape is a new format:
 
@@ -192,7 +221,7 @@ change to the shape is a new format:
 |---|---|
 | `format` | 1 |
 | `tests` | a list, each with `id` (pytest's) and `module` (its file); a scenario's also `feature`, `line` and `scenario`, and under a Gherkin `Rule`, `rule` (its name) and `tags` (the rule's, without `@`) |
-| `modules` | by dotted name: `outline`, the hash of the module without its functions' bodies, and `functions`, by dotted name in the module, each with its `hash` and `tests`, positions in `tests` |
+| `modules` | by dotted name (`crate.module` in Rust): `outline`, the hash of the module without its functions' bodies, and `functions`, by dotted name in the module, each with its `hash` and `tests`, positions in `tests` |
 | `files` | the hash of every other file compared, by its path from the root |
 
 ## Developing

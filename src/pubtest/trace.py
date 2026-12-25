@@ -6,17 +6,23 @@ Each test is a coverage context, in this process, in pytest-xdist's workers
 and in the Python programs a test starts (coverage's `patch = subprocess`).
 `pubtest links` reads the result. A scenario's context also names its feature,
 its line, and the Gherkin `Rule` it stands under, with the rule's tags.
+
+For Rust programs, PUBTEST_PROFILES names a directory instead, and nothing has
+to measure this process: each test has a directory of its own there, where the
+programs it runs, built with `-Cinstrument-coverage`, leave their profiles.
 """
 
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import warnings
 from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
 
-import coverage
 import pytest
 
 from .plugin import _template
@@ -25,6 +31,10 @@ from .plugin import _template
 # of JSON, which is coverage's own affair and may change with it. links.feature
 # has a scenario that fails when it does.
 CHILDREN = "COVERAGE_PROCESS_CONFIG"
+# Where a Rust suite's profiles go, and the variable by which LLVM's runtime
+# learns the file to write: one a program and test (%m), whose runs it adds up.
+PROFILES = "PUBTEST_PROFILES"
+PROFILE = "LLVM_PROFILE_FILE"
 
 
 def named(item: pytest.Item) -> str:
@@ -52,8 +62,35 @@ def _children(context: str | None) -> None:
     os.environ[CHILDREN] = base64.b64encode(json.dumps(config).encode()).decode()
 
 
+def _profiles(context: str | None) -> None:
+    """Have the programs that start from now on leave their profiles with this
+    test, or with none."""
+    top = os.environ.get(PROFILES)
+    if not top:
+        return
+    if context is None:
+        os.environ[PROFILE] = os.devnull
+        return
+    mine = Path(top).absolute() / hashlib.sha256(context.encode()).hexdigest()[:32]
+    mine.mkdir(parents=True, exist_ok=True)
+    (mine / "test.json").write_text(context, encoding="utf-8")
+    os.environ[PROFILE] = str(mine / "%m.profraw")
+
+
+def _measuring() -> Any:
+    """The coverage that measures this process. A Rust suite has none, and need
+    not have the package."""
+    if os.environ.get(PROFILES):
+        return None
+    import coverage  # noqa: PLC0415
+    return coverage.Coverage.current()
+
+
 def pytest_configure(config: pytest.Config) -> None:
-    measuring = coverage.Coverage.current()
+    if os.environ.get(PROFILES):
+        _profiles(None)
+        return
+    measuring = _measuring()
     if measuring is None:
         raise pytest.UsageError("pubtest.trace: nothing measures this run; start it with `coverage run -m pytest`")
     if measuring.get_option("run:core") != "ctrace":
@@ -63,14 +100,16 @@ def pytest_configure(config: pytest.Config) -> None:
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_runtest_protocol(item: pytest.Item) -> Iterator[None]:
-    measuring = coverage.Coverage.current()
+    measuring = _measuring()
     context = named(item)
     if measuring is not None:
         measuring.switch_context(context)
     _children(context)
+    _profiles(context)
     try:
         return (yield)
     finally:
         _children(None)
+        _profiles(None)
         if measuring is not None:
             measuring.switch_context("")
