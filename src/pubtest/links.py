@@ -94,7 +94,7 @@ def module(text: str) -> Module:
     for name, node in _functions(tree.body):
         functions[name] = node  # a later definition of the same name replaces it, as at run time
         hashes[name] = _hash(hashes.get(name, "") + ast.dump(node))
-        lines |= dict.fromkeys(range(node.body[0].lineno, (node.end_lineno or node.lineno) + 1), {name})
+        lines |= {line: {name} for line in range(node.body[0].lineno, (node.end_lineno or node.lineno) + 1)}
     called = {name: _named(node) for name, node in functions.items()}
     cached = {name for name, node in functions.items() if any(_named(d) & CACHES for d in node.decorator_list)}
     outline = _Outline().visit(ast.parse(text))

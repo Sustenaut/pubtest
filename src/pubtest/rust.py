@@ -100,7 +100,7 @@ def _header(read: list[Token], at: int, end: int, marks: str) -> int:
     default has a `=` and a constant's value may have braces."""
     depth = 0
     while at < end and (depth or read[at].text not in marks):
-        depth += {"<": 1, ">": -1}.get(read[at].text, 0)
+        depth = max(0, depth + {"<": 1, ">": -1}.get(read[at].text, 0))
         at = _past(read, at) if read[at].text in OPEN else at + 1
     return min(at, end)
 
