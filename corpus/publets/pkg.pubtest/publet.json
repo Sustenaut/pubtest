@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubtest 0.8.9 is released as v0.8.9 from commit b3f585c0b7c843076ea81f0fdf94447d6d4bc77f.",
+      "content": "pubtest 0.8.10 is released as v0.8.10 from commit 92c5b4764000b9f77949688c68c60416bfee3ee6.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubtest",
-            "0.8.9",
+            "0.8.10",
             "",
             "",
-            "v0.8.9",
-            "b3f585c0b7c843076ea81f0fdf94447d6d4bc77f"
+            "v0.8.10",
+            "92c5b4764000b9f77949688c68c60416bfee3ee6"
           ]
         ]
       },
-      "scope": "the published release v0.8.9 of pubtest",
+      "scope": "the published release v0.8.10 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "b3f585c0b7c843076ea81f0fdf94447d6d4bc77f"
+          "revision": "92c5b4764000b9f77949688c68c60416bfee3ee6"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubtest 0.8.9 was released on 2026-12-24 from commit b3f585c0b7c843076ea81f0fdf94447d6d4bc77f with these changes.",
+      "content": "pubtest 0.8.10 was released on 2026-12-25 from commit 92c5b4764000b9f77949688c68c60416bfee3ee6 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,25 +57,25 @@
         ],
         "rows": [
           [
-            "added",
-            "`pubtest links` links each function of a Python package to the tests that ran it, from a suite traced with the pytest plugin `pubtest.trace`; `pubtest explain` shows a module's links, by feature and Gherkin rule, and `pubtest tests` names the tests to run for what changed since. A `@rule:` tag names a rule and is not a pytest marker"
+            "fixed",
+            "The stand-in programs the JavaScript steps write, and the file the step \"the file {string} is executable\" makes, are executable by their owner alone (0700, was 0755)."
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.9 of pubtest",
+      "scope": "the published release v0.8.10 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "b3f585c0b7c843076ea81f0fdf94447d6d4bc77f"
+          "revision": "92c5b4764000b9f77949688c68c60416bfee3ee6"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubtest 0.8.9 passed these security checks before release on 2026-12-24.",
+      "content": "pubtest 0.8.10 passed these security checks before release on 2026-12-25.",
       "data": {
         "columns": [
           {
@@ -107,44 +107,44 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/51685246004"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/51690674305"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "895a5cc822446fc81f9a60a2c37ac2cd376dfe84c3a5177bbe8a2b7392c26a19"
+            "28d345b45e759193d3c381acdb9c159d4b7c1af37aab30a98b55dc4d51aa10d5"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "b3f585c0b7c843076ea81f0fdf94447d6d4bc77f"
+            "92c5b4764000b9f77949688c68c60416bfee3ee6"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "b3f585c0b7c843076ea81f0fdf94447d6d4bc77f"
+            "92c5b4764000b9f77949688c68c60416bfee3ee6"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.9 of pubtest",
+      "scope": "the published release v0.8.10 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "b3f585c0b7c843076ea81f0fdf94447d6d4bc77f"
+          "revision": "92c5b4764000b9f77949688c68c60416bfee3ee6"
         }
       ]
     }
   },
-  "created": "2026-12-24T00:00:00Z",
+  "created": "2026-12-25T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
