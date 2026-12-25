@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import cassettes
+from . import cassettes, rust
 
 FORMAT = 1
 CACHES = {"cache", "lru_cache"}
@@ -82,7 +82,7 @@ class Module:
     outline: str
     functions: dict[str, str]
     shared: set[str]
-    lines: dict[int, str]
+    lines: dict[int, set[str]]  # the functions a line is of: Rust may have several on one
 
 
 def module(text: str) -> Module:
@@ -90,11 +90,11 @@ def module(text: str) -> Module:
     tree = ast.parse(text)
     functions: dict[str, Function] = {}
     hashes: dict[str, str] = {}
-    lines: dict[int, str] = {}
+    lines: dict[int, set[str]] = {}
     for name, node in _functions(tree.body):
         functions[name] = node  # a later definition of the same name replaces it, as at run time
         hashes[name] = _hash(hashes.get(name, "") + ast.dump(node))
-        lines |= dict.fromkeys(range(node.body[0].lineno, (node.end_lineno or node.lineno) + 1), name)
+        lines |= {line: {name} for line in range(node.body[0].lineno, (node.end_lineno or node.lineno) + 1)}
     called = {name: _named(node) for name, node in functions.items()}
     cached = {name for name, node in functions.items() if any(_named(d) & CACHES for d in node.decorator_list)}
     outline = _Outline().visit(ast.parse(text))
@@ -106,6 +106,14 @@ def module(text: str) -> Module:
     return Module(_hash(ast.dump(outline)), hashes, shared, lines)
 
 
+def _rust_module(text: str) -> Module:
+    """The same, of a Rust module."""
+    found = rust.scan(rust.tokens(text))
+    hashes = {name: _hash(json.dumps([[token.text for token in one] for one in every]))
+              for name, every in found.functions.items()}
+    return Module(_hash(json.dumps(found.outline)), hashes, rust.shared(found), found.lines)
+
+
 @dataclass
 class Source:
     """A source tree's packages, as the modules the links are about."""
@@ -113,6 +121,11 @@ class Source:
     root: Path
     modules: dict[str, Path]  # by dotted name; a package by its own, for its __init__
     derived: set[Path] = field(default_factory=set)  # files made from the modules
+    rust: bool = False  # a Rust workspace, else a Python project
+
+    def module(self, name: str) -> Module:
+        text = self.modules[name].read_text(encoding="utf-8")
+        return _rust_module(text) if self.rust else module(text)
 
 
 def _directories(root: Path, name: str) -> list[Path]:
@@ -127,10 +140,13 @@ def _directories(root: Path, name: str) -> list[Path]:
 
 
 def read(root: Path) -> Source:
-    """The modules of the packages the suite measures: pyproject.toml's
+    """The modules of a Rust workspace, where there is a Cargo.toml and no
+    pyproject.toml; else of the packages the suite measures: pyproject.toml's
     `[tool.pubtest] packages`, else what coverage measures (`source` and
     `source_pkgs`, in pyproject.toml), else the project's own name."""
     path = root / "pyproject.toml"
+    if not path.is_file() and (root / "Cargo.toml").is_file():
+        return Source(root, rust.modules(root), rust.derived(root) | rust.untraced(root), rust=True)
     config = tomllib.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     tool = config.get("tool", {})
     measured = tool.get("coverage", {}).get("run", {})
@@ -151,6 +167,8 @@ def read(root: Path) -> Source:
 def _imports(source: Source, name: str) -> set[str]:
     """The modules of this source tree that a module imports."""
     path = source.modules[name]
+    if source.rust:
+        return rust.imports(path.read_text(encoding="utf-8"), name, set(source.modules))
     parts = name.split(".")
     package = parts if path.name == "__init__.py" else parts[:-1]
     found: set[str] = set()
@@ -206,8 +224,9 @@ def _relative(root: Path, path: str) -> str:
     return Path(path).relative_to(root).as_posix() if Path(path).is_relative_to(root) else path
 
 
-def record(source: Source, measured: Path) -> dict[str, Any]:
-    """links.json's content, from the coverage data of a traced run."""
+def _python_ran(source: Source, measured: Path) -> tuple[list[str], dict[str, dict[int, set[str]]]]:
+    """The tests coverage's data names, as contexts, and for each module those
+    that ran each line."""
     from coverage import CoverageData
     if not measured.is_file():
         raise NoLinks(f"no coverage data at {measured}: run the suite with -p pubtest.trace first")
@@ -216,14 +235,40 @@ def record(source: Source, measured: Path) -> dict[str, Any]:
     contexts = sorted(c for c in data.measured_contexts() if c.startswith("{"))
     if not contexts:
         raise NoLinks(f"{measured} names no test: run the suite with -p pubtest.trace")
+    return contexts, {name: data.contexts_by_lineno(str(path)) for name, path in source.modules.items()}
+
+
+def _rust_ran(source: Source, profiles: Path, programs: Path) -> tuple[list[str], dict[str, dict[int, set[str]]]]:
+    """The same, from the profiles each test's programs left."""
+    try:
+        by_test = rust.ran(source.root, profiles, programs)
+    except rust.NoProfiles as failed:
+        raise NoLinks(str(failed)) from failed
+    names = {str(path): name for name, path in source.modules.items()}
+    lines: dict[str, dict[int, set[str]]] = {name: {} for name in source.modules}
+    for context, places in by_test.items():
+        for path, line in places:
+            if path in names:
+                lines[names[path]].setdefault(line, set()).add(context)
+    return sorted(by_test), lines
+
+
+def record(source: Source, measured: Path | None = None, programs: Path | None = None) -> dict[str, Any]:
+    """links.json's content, from what a traced run left: coverage's data, or
+    for Rust the profiles, and the programs that wrote them."""
+    if source.rust:
+        contexts, by_line = _rust_ran(source, measured or source.root / "coverage" / "profiles",
+                                      programs or source.root / "target" / "traced" / "debug")
+    else:
+        contexts, by_line = _python_ran(source, measured or source.root / "coverage" / ".coverage")
     number = {context: at for at, context in enumerate(contexts)}
     modules = {}
-    for name, path in sorted(source.modules.items()):
-        now = module(path.read_text(encoding="utf-8"))
+    for name in sorted(source.modules):
+        now = source.module(name)
         ran: dict[str, set[int]] = {function: set() for function in now.functions}
-        for line, by in data.contexts_by_lineno(str(path)).items():
-            if line in now.lines:
-                ran[now.lines[line]] |= {number[c] for c in by if c in number}
+        for line, by in by_line[name].items():
+            for function in now.lines.get(line, ()):
+                ran[function] |= {number[c] for c in by if c in number}
         modules[name] = {"outline": now.outline, "functions": {
             function: {"hash": now.functions[function], "tests": sorted(tests)} for function, tests in ran.items()}}
     tests = []
@@ -249,11 +294,11 @@ def load(path: Path) -> dict[str, Any]:
 def users(source: Source) -> dict[str, set[str]]:
     """For each module, the modules that import it, however far up. Importing
     a module runs the `__init__` of each package it is in, so a package has
-    every module inside it as a user."""
+    every module inside it as a user; a Rust crate's root runs for none."""
     uses = {name: _imports(source, name) for name in source.modules}
     out = {}
     for name in uses:
-        found = {inner for inner in uses if inner.startswith(f"{name}.")}
+        found = set() if source.rust else {inner for inner in uses if inner.startswith(f"{name}.")}
         while more := {user for user, used in uses.items() if used & (found | {name})} - found:
             found |= more
         out[name] = found - {name}
@@ -279,7 +324,7 @@ def of_module(links: dict[str, Any], name: str) -> set[int]:
 
 def _module_changed(found: Changed, links: dict[str, Any], source: Source, name: str) -> bool:
     """Note a module's changed functions. True when what changed is shared."""
-    now = module(source.modules[name].read_text(encoding="utf-8"))
+    now = source.module(name)
     before = links["modules"].get(name)
     if before is None:
         found.code.append(name)

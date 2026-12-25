@@ -1,0 +1,7 @@
+# A small Rust workspace whose program's suite is traced for rust-links.feature.
+[workspace]
+members = ["crates/*", "quote"]
+resolver = "3"
+
+[workspace.metadata.pubtest]
+derived = ["items.json"]

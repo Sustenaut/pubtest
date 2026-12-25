@@ -1,5 +1,6 @@
-"""Steps for links.feature: a small package (fixtures/linked) whose own suite
-is traced once a run, and a copy of it for each scenario to edit."""
+"""Steps for links.feature and rust-links.feature: a small package
+(fixtures/linked) and a small Rust workspace (fixtures/priced), whose own suites
+are traced once a run, and a copy of one for each scenario to edit."""
 
 from __future__ import annotations
 
@@ -15,16 +16,18 @@ import coverage
 import pytest
 from pytest_bdd import given, scenarios, when
 
-from pubtest import links, trace
+from pubtest import links, rust, trace
 from pubtest.cli import main
 from pubtest.steps import phrase
 
 scenarios("../tests/python-features/links.feature")
+scenarios("../tests/python-features/rust-links.feature")
 
 # A test with no feature, which the traced package has too. Written here, since
 # this repository's own tests are scenarios (pubrules' TEST-02).
 PLAIN = "from linked import names\n\n\ndef test_plain():\n    assert names.plain() == 'plain'\n"
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "linked"
+WORKSPACE = FIXTURE.parent / "priced"
 
 
 def _suite(root: Path, *plugin: str) -> None:
@@ -66,6 +69,76 @@ def traced(tmp_path_factory) -> Path:
 def traced_copy(pubtest_ctx, tmp_path, traced):
     pubtest_ctx.copy = tmp_path / "linked"
     shutil.copytree(traced, pubtest_ctx.copy, ignore=shutil.ignore_patterns("__pycache__"))
+
+
+def _own_environment() -> dict[str, str]:
+    return {name: value for name, value in os.environ.items() if not name.startswith(("COVERAGE_", "PYTEST_"))}
+
+
+@pytest.fixture(scope="session")
+def built(tmp_path_factory) -> Path:
+    """The Rust workspace, built with coverage as `pubtest links` says to."""
+    root = tmp_path_factory.mktemp("built") / "priced"
+    shutil.copytree(WORKSPACE, root, ignore=shutil.ignore_patterns("__pycache__", "target"))
+    environment = _own_environment() | {"RUSTFLAGS": "-Cinstrument-coverage", "LLVM_PROFILE_FILE": os.devnull,
+                                        "CARGO_TARGET_DIR": str(root / "target" / "traced")}
+    done = subprocess.run(["cargo", "build", "--offline", "--locked"], cwd=root, env=environment,
+                          capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+    return root
+
+
+def _rust_suite(root: Path, **variables: str) -> None:
+    environment = _own_environment() | {"QUOTE_BIN_DIR": str(root / "target" / "traced" / "debug")} | variables
+    done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "pubtest.trace"],
+                          cwd=root / "tests", env=environment, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+@pytest.fixture(scope="session")
+def rust_traced(built) -> Path:
+    _rust_suite(built, PUBTEST_PROFILES=str(built / "coverage" / "profiles"))
+    assert "4 tests linked to 11 of 13 functions" in _pubtest("links", built)
+    return built
+
+
+@given('a copy of the Rust workspace "priced", its suite traced and linked')
+def rust_copy(pubtest_ctx, tmp_path, rust_traced):
+    pubtest_ctx.copy = tmp_path / "priced"
+    shutil.copytree(rust_traced, pubtest_ctx.copy, ignore=shutil.ignore_patterns("__pycache__", "build", "deps", "incremental"))
+
+
+@given("the toolchain has no LLVM tools")
+def no_llvm_tools(pubtest_ctx, monkeypatch, tmp_path):
+    monkeypatch.setattr(rust, "_run", lambda *_command, cwd: str(tmp_path))
+
+
+@given("the copy is as it was linked")
+def as_it_was():
+    """Nothing to change."""
+
+
+def _profiles(root: Path) -> list[Path]:
+    found = sorted((root / "coverage" / "profiles").glob("*/*.profraw"))
+    assert found
+    return found
+
+
+@given("the copy's programs left no profile")
+def no_profile(pubtest_ctx):
+    for path in _profiles(pubtest_ctx.copy):
+        path.unlink()
+
+
+@given("the copy's profiles are broken")
+def broken_profiles(pubtest_ctx):
+    for path in _profiles(pubtest_ctx.copy):
+        path.write_bytes(b"not a profile")
+
+
+@given("there is no Rust toolchain")
+def no_toolchain(monkeypatch, tmp_path):
+    monkeypatch.setenv("PATH", str(tmp_path))
 
 
 @given(phrase('"{path}" gains the line "{line}" in the copy'))
