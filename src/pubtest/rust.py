@@ -95,6 +95,16 @@ def _until(read: list[Token], at: int, end: int, marks: str) -> int:
     return min(at, end)
 
 
+def _header(read: list[Token], at: int, end: int, marks: str) -> int:
+    """The same, past what stands between `<` and `>` too, where a type's
+    default has a `=` and a constant's value may have braces."""
+    depth = 0
+    while at < end and (depth or read[at].text not in marks):
+        depth += {"<": 1, ">": -1}.get(read[at].text, 0)
+        at = _past(read, at) if read[at].text in OPEN else at + 1
+    return min(at, end)
+
+
 def _type(header: list[Token]) -> str:
     """The name of the type an impl is of: of `impl<T> Trait for a::B<T>`, B."""
     depth, start = 0, 0
@@ -118,7 +128,7 @@ class Scan:
     """What a module's source holds."""
 
     functions: dict[str, list[list[Token]]] = field(default_factory=dict)
-    lines: dict[int, str] = field(default_factory=dict)
+    lines: dict[int, set[str]] = field(default_factory=dict)  # a line may hold several
     outline: list[str] = field(default_factory=list)
     called: dict[str, set[str]] = field(default_factory=dict)
     # Named where a value is made once: a const, a static, a macro of the module's own.
@@ -157,7 +167,7 @@ def _items(found: Scan, read: list[Token], at: int, end: int, prefix: str) -> No
 
 def _end(read: list[Token], at: int, end: int) -> int:
     """Where an item with no items of its own ends: at its `;` or its braces."""
-    stop = _until(read, at, end, ";{=")
+    stop = _header(read, at, end, ";{=")
     if stop < end and read[stop].text == "=":
         stop = _until(read, stop, end, ";")
     return _past(read, stop) if stop < end and read[stop].text == "{" else min(stop + 1, end)
@@ -170,9 +180,9 @@ def _item(found: Scan, read: list[Token], start: int, at: int, end: int, prefix:
         word = _past(read, word) if read[word].text == "(" else word + 1
     kind = read[word].text if word < end else ""
     if kind == "fn" and read[word + 1].word:
-        return _function(found, read, start, word, end, prefix)
+        return _function(found, read, (start, at, word), end, prefix)
     if kind in ("impl", "trait", "mod"):
-        body = _until(read, word, end, ";{")
+        body = _header(read, word, end, ";{")
         if body < end and read[body].text == "{":
             name = _type(read[word + 1:body]) if kind == "impl" else read[word + 1].text
             found.outline += [token.text for token in read[start:body]]
@@ -186,16 +196,20 @@ def _item(found: Scan, read: list[Token], start: int, at: int, end: int, prefix:
     return past
 
 
-def _function(found: Scan, read: list[Token], start: int, word: int, end: int, prefix: str) -> int:
+def _function(found: Scan, read: list[Token], places: tuple[int, int, int], end: int, prefix: str) -> int:
+    """Read a function: its attributes start at the first place, it at the
+    second, where the compiler too says it starts, and its `fn` is the third."""
+    start, at, word = places
     name = prefix + read[word + 1].text
-    body = _until(read, word, end, ";{")
+    body = _header(read, word, end, ";{")
     past = _past(read, body) if body < end and read[body].text == "{" else min(body + 1, end)
     found.outline += [token.text for token in read[start:body]]
     if past == body + 1:  # a trait's, with no body: only its signature
         return past
     found.functions.setdefault(name, []).append(read[start:past])
     found.called.setdefault(name, set()).update(token.text for token in read[body:past] if token.word)
-    found.lines |= dict.fromkeys(range(read[word].line, read[past - 1].line + 1), name)
+    for line in range(read[at].line, read[past - 1].line + 1):
+        found.lines.setdefault(line, set()).add(name)
     return past
 
 
@@ -227,12 +241,24 @@ def _paths(read: list[Token], at: int = 0, before: tuple[str, ...] = ()) -> Iter
         yield tuple(path)
 
 
+def _seen_by(read: list[Token]) -> list[Token]:
+    """The tokens without `(crate)`, `(super)` and `(self)` after a `pub`:
+    those say who may use a thing, not what the module uses."""
+    out: list[Token] = []
+    at = 0
+    while at < len(read):
+        out.append(read[at])
+        words = [token.text for token in read[at:at + 4]]
+        at += 4 if words in (["pub", "(", word, ")"] for word in ("crate", "super", "self")) else 1
+    return out
+
+
 def imports(text: str, name: str, modules: set[str]) -> set[str]:
     """The modules of the workspace a module names in any path: from its crate,
     from another crate, or from itself."""
     crate = name.split(".")[0]
     found = set()
-    for path in _paths(scan(tokens(text)).kept):
+    for path in _paths(_seen_by(scan(tokens(text)).kept)):
         here, rest = name.split("."), list(path)
         if rest[0] == "crate":
             here, rest = [crate], rest[1:]

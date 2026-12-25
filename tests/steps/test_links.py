@@ -98,7 +98,7 @@ def _rust_suite(root: Path, **variables: str) -> None:
 @pytest.fixture(scope="session")
 def rust_traced(built) -> Path:
     _rust_suite(built, PUBTEST_PROFILES=str(built / "coverage" / "profiles"))
-    assert "4 tests linked to 9 of 11 functions" in _pubtest("links", built)
+    assert "4 tests linked to 11 of 13 functions" in _pubtest("links", built)
     return built
 
 

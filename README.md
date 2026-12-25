@@ -210,6 +210,10 @@ as above, for a tree with a Cargo.toml and no pyproject.toml:
   the module's own statements. So are doc comments, since clap prints them.
 - What only `cargo test` runs is not linked and not compared: `#[cfg(test)]`,
   and a crate's tests/, benches/ and examples/. Run `cargo test` for those.
+- The compiler writes down where the code was, so make the links in the tree the
+  programs were built in, not in a copy of it.
+- A repository with a pyproject.toml is read as a Python project, whatever Rust it has.
+- Functions that share a line share their tests.
 - A program ended by a signal leaves no profile, so what it ran is not linked.
 - Files made from the code are listed in Cargo.toml, as `derived` in
   `[workspace.metadata.pubtest]` or `[package.metadata.pubtest]`.

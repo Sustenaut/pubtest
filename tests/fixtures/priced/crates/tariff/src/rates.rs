@@ -11,6 +11,11 @@ const fn percent(number: u32) -> u32 {
     number
 }
 
+/// Something with a price of its own.
+pub struct Priced<T = u32, const SIZE: usize = { 1 }> {
+    pub price: [T; SIZE],
+}
+
 /// One rate.
 pub struct Rate<'a> {
     pub percent: u32,
@@ -25,7 +30,7 @@ impl<'a> Rate<'a> {
     }
 
     pub fn share(&self) -> f64 {
-        f64::from(self.percent) / 100.0
+        f64::from(self.percent) / f64::from(hundred())
     }
 }
 
@@ -41,9 +46,12 @@ fn lower() -> u32 {
     9
 }
 
+pub(crate)
 fn full() -> u32 {
     FULL
 }
+
+fn hundred() -> u32 { ten() * 10 } fn ten() -> u32 { 10 }
 
 pub fn forgotten() -> char {
     OPENING[0]

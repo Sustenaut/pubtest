@@ -82,7 +82,7 @@ class Module:
     outline: str
     functions: dict[str, str]
     shared: set[str]
-    lines: dict[int, str]
+    lines: dict[int, set[str]]  # the functions a line is of: Rust may have several on one
 
 
 def module(text: str) -> Module:
@@ -90,11 +90,11 @@ def module(text: str) -> Module:
     tree = ast.parse(text)
     functions: dict[str, Function] = {}
     hashes: dict[str, str] = {}
-    lines: dict[int, str] = {}
+    lines: dict[int, set[str]] = {}
     for name, node in _functions(tree.body):
         functions[name] = node  # a later definition of the same name replaces it, as at run time
         hashes[name] = _hash(hashes.get(name, "") + ast.dump(node))
-        lines |= dict.fromkeys(range(node.body[0].lineno, (node.end_lineno or node.lineno) + 1), name)
+        lines |= dict.fromkeys(range(node.body[0].lineno, (node.end_lineno or node.lineno) + 1), {name})
     called = {name: _named(node) for name, node in functions.items()}
     cached = {name for name, node in functions.items() if any(_named(d) & CACHES for d in node.decorator_list)}
     outline = _Outline().visit(ast.parse(text))
@@ -267,8 +267,8 @@ def record(source: Source, measured: Path | None = None, programs: Path | None =
         now = source.module(name)
         ran: dict[str, set[int]] = {function: set() for function in now.functions}
         for line, by in by_line[name].items():
-            if line in now.lines:
-                ran[now.lines[line]] |= {number[c] for c in by if c in number}
+            for function in now.lines.get(line, ()):
+                ran[function] |= {number[c] for c in by if c in number}
         modules[name] = {"outline": now.outline, "functions": {
             function: {"hash": now.functions[function], "tests": sorted(tests)} for function, tests in ran.items()}}
     tests = []

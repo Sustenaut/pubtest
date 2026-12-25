@@ -32,6 +32,9 @@ Feature: Which tests run which Rust function
         | A method                          | rates:Rate.of           | A loaf of bread | no test runs it |
         | One of a trait for a type         | rates:Rate.fmt          | The rate itself | A tool        |
         | A private function                | rates:lower             | A loaf of bread | A tool        |
+        | One whose `pub` has its own line  | rates:full              | A tool (2)    | A loaf of bread |
+        | One that shares its line          | rates:hundred           | A tool (2)    | The rate itself |
+        | The other on that line            | rates:ten               | A tool (2)    | The rate itself |
 
     Scenario: A module shows what it uses, what uses it, and which functions no test runs
       When I run pubtest "explain tariff.rates"
