@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "The stand-in programs the JavaScript steps write, and the file the step \"the file {string} is executable\" makes, are executable by their owner alone (0700, was 0755)."
-}
