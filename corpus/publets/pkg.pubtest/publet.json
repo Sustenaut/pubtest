@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubtest 0.8.10 is released as v0.8.10 from commit 92c5b4764000b9f77949688c68c60416bfee3ee6.",
+      "content": "pubtest 0.8.11 is released as v0.8.11 from commit 7e6740173b46469342363b1b66ce0ff1f60596e5.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubtest",
-            "0.8.10",
+            "0.8.11",
             "",
             "",
-            "v0.8.10",
-            "92c5b4764000b9f77949688c68c60416bfee3ee6"
+            "v0.8.11",
+            "7e6740173b46469342363b1b66ce0ff1f60596e5"
           ]
         ]
       },
-      "scope": "the published release v0.8.10 of pubtest",
+      "scope": "the published release v0.8.11 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "92c5b4764000b9f77949688c68c60416bfee3ee6"
+          "revision": "7e6740173b46469342363b1b66ce0ff1f60596e5"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubtest 0.8.10 was released on 2026-12-25 from commit 92c5b4764000b9f77949688c68c60416bfee3ee6 with these changes.",
+      "content": "pubtest 0.8.11 was released on 2026-12-26 from commit 7e6740173b46469342363b1b66ce0ff1f60596e5 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,25 +57,25 @@
         ],
         "rows": [
           [
-            "fixed",
-            "The stand-in programs the JavaScript steps write, and the file the step \"the file {string} is executable\" makes, are executable by their owner alone (0700, was 0755)."
+            "added",
+            "`pubtest links`, `explain` and `tests` work for a Rust workspace: with PUBTEST_PROFILES, `pubtest.trace` has each test's programs leave their coverage apart"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.10 of pubtest",
+      "scope": "the published release v0.8.11 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "92c5b4764000b9f77949688c68c60416bfee3ee6"
+          "revision": "7e6740173b46469342363b1b66ce0ff1f60596e5"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubtest 0.8.10 passed these security checks before release on 2026-12-25.",
+      "content": "pubtest 0.8.11 passed these security checks before release on 2026-12-26.",
       "data": {
         "columns": [
           {
@@ -107,44 +107,44 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/51690674305"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/51903430627"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "28d345b45e759193d3c381acdb9c159d4b7c1af37aab30a98b55dc4d51aa10d5"
+            "f9831bbf2ce6b86dd8c25869cd451db9c69f56064bce8ee2422f8fc024acbde8"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "92c5b4764000b9f77949688c68c60416bfee3ee6"
+            "7e6740173b46469342363b1b66ce0ff1f60596e5"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "92c5b4764000b9f77949688c68c60416bfee3ee6"
+            "7e6740173b46469342363b1b66ce0ff1f60596e5"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.10 of pubtest",
+      "scope": "the published release v0.8.11 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "92c5b4764000b9f77949688c68c60416bfee3ee6"
+          "revision": "7e6740173b46469342363b1b66ce0ff1f60596e5"
         }
       ]
     }
   },
-  "created": "2026-12-25T00:00:00Z",
+  "created": "2026-12-26T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",

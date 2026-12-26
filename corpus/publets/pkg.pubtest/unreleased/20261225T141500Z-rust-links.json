@@ -1,4 +1,0 @@
-{
- "category": "added",
- "change": "`pubtest links`, `explain` and `tests` work for a Rust workspace: with PUBTEST_PROFILES, `pubtest.trace` has each test's programs leave their coverage apart"
-}
