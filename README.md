@@ -219,7 +219,8 @@ as above, for a tree with a Cargo.toml and no pyproject.toml:
   server that a test kills is linked too. Without it a program ended by a signal
   leaves no profile, and what it ran is not linked. Set it only for programs
   built with `-Cllvm-args=-runtime-counter-relocation`: any other then complains
-  on stderr and leaves none.
+  on stderr and leaves none. Two runs of one program at once share its counters, so
+  a count may come out short, but what either ran is still linked.
 - Files made from the code are listed in Cargo.toml, as `derived` in
   `[workspace.metadata.pubtest]` or `[package.metadata.pubtest]`.
 
