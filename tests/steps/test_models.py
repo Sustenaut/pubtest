@@ -13,11 +13,12 @@ import json, os, sys
 from pathlib import Path
 
 here = Path(__file__).parents[2]
-options = dict(word[2:].split("=", 1) for word in sys.argv[3:])
+options = dict(word[2:].partition("=")[::2] for word in sys.argv[3:])
 with (here / "asked.jsonl").open("a") as asked:
     print(json.dumps([sys.argv[1], sys.argv[2], options, os.environ["QUINT_HOME"]]), file=asked)
 answers = json.loads((here / "answers.json").read_text())
-code, printed = answers.get(options["invariant"]) or answers["*"]
+prop = options.get("invariant") or options["temporal"]
+code, printed = answers.get(prop) or answers["*"]
 print(printed)
 sys.exit(code)
 """
@@ -70,6 +71,12 @@ def stops(suite):
     _answer(suite, "*", 0, "12 states generated, 7 distinct states found, 3 states left on queue.\n[ok] No violation found")
 
 
+@given("quint takes longer than a search may")
+def slow(suite, monkeypatch):
+    monkeypatch.setattr("pubtest.steps.models.LIMIT", 0.01)
+    _answer(suite, "*", 0, DONE)
+
+
 @given("quint cannot read the model")
 def unreadable(suite):
     _answer(suite, "*", 1, "error: parsing failed")
@@ -106,6 +113,8 @@ def asked(suite, prop, file, rules):
     assert options == {"main": rules, "invariant": prop, "backend": "tlc"}
 
 
-@then(parsers.parse('quint was asked for "{props}" and nothing else'))
-def asked_only(suite, props):
-    assert [options["invariant"] for _, _, options, _ in _asked(suite)] == props.split(", ")
+@then(parsers.parse('quint was asked for "{first}" as an invariant and "{second}" as a temporal property'))
+def asked_each(suite, first, second):
+    kept = [{key: options[key] for key in ("invariant", "temporal", "no-invariant") if key in options}
+            for _, _, options, _ in _asked(suite)]
+    assert kept == [{"invariant": first}, {"temporal": second, "no-invariant": ""}]

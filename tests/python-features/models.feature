@@ -47,7 +47,13 @@ Feature: Steps that search a Quint model
     And quint finds nothing that breaks "closes"
     When the model's suite looks for a run that breaks a property that names a rule, and expects none
     Then 1 scenario passes
-    And quint was asked for "locked, closes" and nothing else
+    And quint was asked for "locked" as an invariant and "closes" as a temporal property
+
+  Scenario: A search that takes too long says so
+    Given quint takes longer than a search may
+    When the model's suite looks for a run that breaks "locked", and expects none
+    Then 1 scenario fails
+    And the report shows "the search of door.qnt for locked took more than"
 
   Scenario: One property that names a rule and does not hold is enough to fail
     Given the model has these properties:

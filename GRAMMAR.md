@@ -336,14 +336,15 @@ so the answer is about every order of its steps, not a sample.
 
 | Step | Does or checks |
 | --- | --- |
-| `When every run of "M" under "R" is searched for one that breaks "P"` | runs `quint verify` on `M.qnt`, with R as its main module and P as the invariant; a search that stops early or a model Quint can't read fails here |
+| `When every run of "M" under "R" is searched for one that breaks "P"` | runs `quint verify` on `M.qnt`, with R as its main module and P as the invariant, or as the temporal property where the model says `temporal P`; a search that stops early or a model Quint can't read fails here |
 | `When every run of "M" under "R" is searched for one that breaks a property that names a rule` | the same, for each `val` or `temporal` with `@rule:ID` in the comment lines right above it; fails when none has one, or an id stands anywhere else |
 | `Then there is no such run` | the property holds, or all of them do |
 | `Then there is such a run` | |
 | `Then it goes through "A, B"` | the run found takes those steps in that order; it may take others between |
 
 Quint is the suite's own, `node_modules/.bin/quint`, and its home is `.quint`,
-both in that directory. A search takes about ten seconds, and may take 300.
+both in that directory; its first search fetches what it needs into `.quint`,
+so CI may cache that. A search takes about ten seconds, and may take 300.
 
 ## Record and replay
 

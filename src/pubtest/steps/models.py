@@ -49,11 +49,18 @@ def _free_port() -> int:
 
 def search(models: Path, scratch: Path, model: str, rules: str, prop: str) -> Search:
     """Every run of a model's module `rules`, searched for one that breaks `prop`."""
-    done = subprocess.run(
-        [str(models / "node_modules" / ".bin" / "quint"), "verify", str(models / f"{model}.qnt"),
-         f"--main={rules}", f"--invariant={prop}", "--backend=tlc", f"--server-endpoint=localhost:{_free_port()}"],
-        cwd=scratch, env={**os.environ, "QUINT_HOME": str(models / ".quint")},
-        capture_output=True, text=True, timeout=LIMIT, check=False)
+    path = models / f"{model}.qnt"
+    # Quint takes a temporal property by a flag of its own, and as an invariant refuses it.
+    temporal = re.search(rf"^[ \t]*temporal\s+{re.escape(prop)}\b", path.read_text(encoding="utf-8"), re.MULTILINE)
+    asked = [f"--temporal={prop}", "--no-invariant"] if temporal else [f"--invariant={prop}"]
+    try:
+        done = subprocess.run(
+            [str(models / "node_modules" / ".bin" / "quint"), "verify", str(path), f"--main={rules}", *asked,
+             "--backend=tlc", f"--server-endpoint=localhost:{_free_port()}"],
+            cwd=scratch, env={**os.environ, "QUINT_HOME": str(models / ".quint")},
+            capture_output=True, text=True, timeout=LIMIT, check=False)
+    except subprocess.TimeoutExpired:
+        pytest.fail(f"the search of {path.name} for {prop} took more than {LIMIT} seconds: make the model smaller")
     printed = done.stdout + done.stderr
     held = done.returncode == 0 and "[ok] No violation found" in printed
     # Without "0 states left on queue" the search stopped early and proves nothing.
