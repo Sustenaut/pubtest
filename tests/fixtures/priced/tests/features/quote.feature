@@ -24,3 +24,7 @@ Feature: Quotes
   Scenario: The rate itself
     When I run "quote --rate food"
     Then it prints "9% on food"
+
+  Scenario: The shop is open
+    When the shop opens
+    Then it is open until it is killed

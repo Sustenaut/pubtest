@@ -80,7 +80,8 @@ def built(tmp_path_factory) -> Path:
     """The Rust workspace, built with coverage as `pubtest links` says to."""
     root = tmp_path_factory.mktemp("built") / "priced"
     shutil.copytree(WORKSPACE, root, ignore=shutil.ignore_patterns("__pycache__", "target"))
-    environment = _own_environment() | {"RUSTFLAGS": "-Cinstrument-coverage", "LLVM_PROFILE_FILE": os.devnull,
+    environment = _own_environment() | {"RUSTFLAGS": "-Cinstrument-coverage -Cllvm-args=-runtime-counter-relocation",
+                                        "LLVM_PROFILE_FILE": os.devnull,
                                         "CARGO_TARGET_DIR": str(root / "target" / "traced")}
     done = subprocess.run(["cargo", "build", "--offline", "--locked"], cwd=root, env=environment,
                           capture_output=True, text=True, check=False)
@@ -97,8 +98,8 @@ def _rust_suite(root: Path, **variables: str) -> None:
 
 @pytest.fixture(scope="session")
 def rust_traced(built) -> Path:
-    _rust_suite(built, PUBTEST_PROFILES=str(built / "coverage" / "profiles"))
-    assert "4 tests linked to 11 of 13 functions" in _pubtest("links", built)
+    _rust_suite(built, PUBTEST_PROFILES=str(built / "coverage" / "profiles"), PUBTEST_PROFILES_LIVE="1")
+    assert "5 tests linked to 12 of 14 functions" in _pubtest("links", built)
     return built
 
 
@@ -106,6 +107,15 @@ def rust_traced(built) -> Path:
 def rust_copy(pubtest_ctx, tmp_path, rust_traced):
     pubtest_ctx.copy = tmp_path / "priced"
     shutil.copytree(rust_traced, pubtest_ctx.copy, ignore=shutil.ignore_patterns("__pycache__", "build", "deps", "incremental"))
+
+
+@given("the copy's suite is traced again without PUBTEST_PROFILES_LIVE")
+def traced_without_live(pubtest_ctx, built):
+    profiles = pubtest_ctx.copy / "coverage" / "profiles"
+    shutil.rmtree(profiles)
+    _rust_suite(built, PUBTEST_PROFILES=str(profiles))
+    assert "5 tests linked to 11 of 14 functions" in _pubtest(
+        f"links --data {profiles} --links {pubtest_ctx.copy / 'coverage' / 'links.json'}", built)
 
 
 @given("the toolchain has no LLVM tools")
