@@ -193,7 +193,8 @@ in a directory of their own, and give the suite one for the profiles:
 
 ```sh
 rustup component add llvm-tools         # once; for the toolchain rust-toolchain.toml pins
-export RUSTC_WORKSPACE_WRAPPER=...      # a script: exec "$@" -Cinstrument-coverage
+export RUSTC_WORKSPACE_WRAPPER=...      # a script: exec "$@" -Cinstrument-coverage -Cllvm-args=-runtime-counter-relocation
+export PUBTEST_PROFILES_LIVE=1          # for programs built with the second of these flags
 LLVM_PROFILE_FILE=/dev/null cargo build --target-dir target/traced
 cd tests && DEMO_BIN_DIR=../target/traced/debug PUBTEST_PROFILES=../coverage/profiles pytest -p pubtest.trace
 pubtest links                           # from coverage/profiles and target/traced/debug
@@ -214,7 +215,12 @@ as above, for a tree with a Cargo.toml and no pyproject.toml:
   programs were built in, not in a copy of it.
 - A repository with a pyproject.toml is read as a Python project, whatever Rust it has.
 - Functions that share a line share their tests.
-- A program ended by a signal leaves no profile, so what it ran is not linked.
+- A program writes its profile as it runs with PUBTEST_PROFILES_LIVE, so a
+  server that a test kills is linked too. Without it a program ended by a signal
+  leaves no profile, and what it ran is not linked. Set it only for programs
+  built with `-Cllvm-args=-runtime-counter-relocation`: any other then complains
+  on stderr and leaves none. Two runs of one program at once share its counters, so
+  a count may come out short, but what either ran is still linked.
 - Files made from the code are listed in Cargo.toml, as `derived` in
   `[workspace.metadata.pubtest]` or `[package.metadata.pubtest]`.
 

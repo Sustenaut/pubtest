@@ -9,7 +9,10 @@ its line, and the Gherkin `Rule` it stands under, with the rule's tags.
 
 For Rust programs, PUBTEST_PROFILES names a directory instead, and nothing has
 to measure this process: each test has a directory of its own there, where the
-programs it runs, built with `-Cinstrument-coverage`, leave their profiles.
+programs it runs, built with `-Cinstrument-coverage`, leave their profiles as
+they end. With PUBTEST_PROFILES_LIVE set they write them as they run, so one
+that a test kills leaves its own too; they have to be built for it, with
+`-Cllvm-args=-runtime-counter-relocation` as well.
 """
 
 from __future__ import annotations
@@ -32,8 +35,10 @@ from .plugin import _template
 # has a scenario that fails when it does.
 CHILDREN = "COVERAGE_PROCESS_CONFIG"
 # Where a Rust suite's profiles go, and the variable by which LLVM's runtime
-# learns the file to write: one a program and test (%m), whose runs it adds up.
+# learns the file to write: one a program and test (%m), whose runs it adds up,
+# and which it writes as it goes with %c.
 PROFILES = "PUBTEST_PROFILES"
+LIVE = "PUBTEST_PROFILES_LIVE"
 PROFILE = "LLVM_PROFILE_FILE"
 
 
@@ -74,7 +79,7 @@ def _profiles(context: str | None) -> None:
     mine = Path(top).absolute() / hashlib.sha256(context.encode()).hexdigest()[:32]
     mine.mkdir(parents=True, exist_ok=True)
     (mine / "test.json").write_text(context, encoding="utf-8")
-    os.environ[PROFILE] = str(mine / "%m.profraw")
+    os.environ[PROFILE] = str(mine / ("%m%c.profraw" if os.environ.get(LIVE) else "%m.profraw"))
 
 
 def _measuring() -> Any:

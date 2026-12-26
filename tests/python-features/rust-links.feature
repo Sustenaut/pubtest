@@ -46,6 +46,17 @@ Feature: Which tests run which Rust function
       When I read the tags the copy's links give the rule "Food is taxed at the lower rate"
       Then the result is "['rule:tariff.food']"
 
+  Rule: What a program ran before a signal ended it is linked when it writes its profile as it runs
+
+    Scenario: A program that a test kills is linked to it
+      When I run pubtest "explain quote.show:open"
+      Then the result includes "The shop is open"
+
+    Scenario: Without PUBTEST_PROFILES_LIVE it is not
+      Given the copy's suite is traced again without PUBTEST_PROFILES_LIVE
+      When I run pubtest "explain quote.show:open"
+      Then the result includes "no test runs it"
+
   Rule: An edit calls for the tests of what it changed, before anything is built
 
     Scenario Outline: <what> calls for its own tests
