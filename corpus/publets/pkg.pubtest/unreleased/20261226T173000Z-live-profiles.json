@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "`pubtest.trace` links what a Rust program ran before a signal ended it, as when a test kills a server: with PUBTEST_PROFILES_LIVE set, each program writes its profile as it runs (built with `-Cllvm-args=-runtime-counter-relocation` too)"
-}
