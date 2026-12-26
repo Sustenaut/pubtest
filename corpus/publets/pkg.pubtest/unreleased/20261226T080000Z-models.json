@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "Steps that search a Quint model for a run that breaks a property, or any property that names a rule (Python only)"
+}

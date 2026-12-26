@@ -47,6 +47,7 @@ pytest_plugins = [
     "pubtest.steps.secrets",
     "pubtest.steps.git",
     "pubtest.steps.integrations",
+    "pubtest.steps.models",
 ]
 
 # Tags that carry a value for pubtest or its readers, not a pytest marker.
