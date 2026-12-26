@@ -10,3 +10,6 @@ __pycache__/
 /coverage/
 /corpus/.publet/
 node_modules/
+
+# Python's coverage, run by hand.
+.coverage
