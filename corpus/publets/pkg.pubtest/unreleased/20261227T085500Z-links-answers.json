@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "`pubtest links` names the cassette a scenario borrows with a step, and in `faults` the faults that answered its calls: the integration or program, and the effect"
-}

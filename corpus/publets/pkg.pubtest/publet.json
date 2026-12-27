@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubtest 0.8.14 is released as v0.8.14 from commit 11c365e78cbb6ffc5475289aadde89ec6028766e.",
+      "content": "pubtest 0.8.15 is released as v0.8.15 from commit 931662ee521c2c6c6e412d227346843638e1e771.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubtest",
-            "0.8.14",
+            "0.8.15",
             "",
             "",
-            "v0.8.14",
-            "11c365e78cbb6ffc5475289aadde89ec6028766e"
+            "v0.8.15",
+            "931662ee521c2c6c6e412d227346843638e1e771"
           ]
         ]
       },
-      "scope": "the published release v0.8.14 of pubtest",
+      "scope": "the published release v0.8.15 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "11c365e78cbb6ffc5475289aadde89ec6028766e"
+          "revision": "931662ee521c2c6c6e412d227346843638e1e771"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubtest 0.8.14 was released on 2026-12-27 from commit 11c365e78cbb6ffc5475289aadde89ec6028766e with these changes.",
+      "content": "pubtest 0.8.15 was released on 2026-12-27 from commit 931662ee521c2c6c6e412d227346843638e1e771 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,24 +58,24 @@
         "rows": [
           [
             "added",
-            "`pubtest links` says which tests ran on recorded answers: a test in links.json has `replays`, with the cassette and when it was recorded, or that it was written by hand"
+            "`pubtest links` names the cassette a scenario borrows with a step, and in `faults` the faults that answered its calls: the integration or program, and the effect"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.14 of pubtest",
+      "scope": "the published release v0.8.15 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "11c365e78cbb6ffc5475289aadde89ec6028766e"
+          "revision": "931662ee521c2c6c6e412d227346843638e1e771"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubtest 0.8.14 passed these security checks before release on 2026-12-27.",
+      "content": "pubtest 0.8.15 passed these security checks before release on 2026-12-27.",
       "data": {
         "columns": [
           {
@@ -107,39 +107,39 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52063870703"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52088329778"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "537a0aa52090d2c47bd9410c1507ae8853c001814c03921c2ad46a7a41533ad1"
+            "454a555a6f6ae2bfc62651ee0bc3a63b827610b12bef0e04c041922cbc69bb04"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "11c365e78cbb6ffc5475289aadde89ec6028766e"
+            "931662ee521c2c6c6e412d227346843638e1e771"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "11c365e78cbb6ffc5475289aadde89ec6028766e"
+            "931662ee521c2c6c6e412d227346843638e1e771"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.14 of pubtest",
+      "scope": "the published release v0.8.15 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "11c365e78cbb6ffc5475289aadde89ec6028766e"
+          "revision": "931662ee521c2c6c6e412d227346843638e1e771"
         }
       ]
     }
