@@ -203,6 +203,33 @@ def tags_of(pubtest_ctx, rule):
     pubtest_ctx.attempt(tags)
 
 
+@given(phrase('the copy\'s scenario "{title}" is tagged "{tag}"'))
+def tagged(pubtest_ctx, title, tag):
+    replaced(pubtest_ctx, "tests/features/prices.feature", f"Scenario: {title}", f"{tag}\n    Scenario: {title}")
+
+
+@given("the copy replays the recorded answers:")
+def replays(pubtest_ctx, monkeypatch, datatable):
+    """The harness itself needs integrations, which this suite runs without; the
+    links read only its mode and the files."""
+    monkeypatch.setenv("INTEGRATIONS_MODE", "replay")
+    for cassette, recorded in datatable[1:]:
+        path = pubtest_ctx.copy.parent / "linked-data" / "integrations" / "cassettes" / f"{cassette}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f'{{"current": {{"recorded": {recorded}, "calls": []}}}}', encoding="utf-8")
+    linked_again(pubtest_ctx)
+
+
+@when("I read what the copy's links say each test replays")
+def read_replays(pubtest_ctx):
+    def said() -> str:
+        tests = links.load(pubtest_ctx.copy / "coverage" / "links.json")["tests"]
+        return "\n".join(sorted(
+            f"{test['scenario']}: {held['cassette']}, {' '.join(filter(None, (held['source'], held.get('at'))))}"
+            for test in tests if (held := test.get("replays"))))
+    pubtest_ctx.attempt(said)
+
+
 class _Sysmon:
     """A coverage measuring with sys.monitoring."""
 

@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "`pubtest links` says which tests ran on recorded answers: a test in links.json has `replays`, with the cassette and when it was recorded, or that it was written by hand"
+}

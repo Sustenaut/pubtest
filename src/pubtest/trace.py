@@ -5,7 +5,8 @@
 Each test is a coverage context, in this process, in pytest-xdist's workers
 and in the Python programs a test starts (coverage's `patch = subprocess`).
 `pubtest links` reads the result. A scenario's context also names its feature,
-its line, and the Gherkin `Rule` it stands under, with the rule's tags.
+its line, and the Gherkin `Rule` it stands under, with the rule's tags; and,
+where the suite replays recorded answers, the cassette they would be in.
 
 For Rust programs, PUBTEST_PROFILES names a directory instead, and nothing has
 to measure this process: each test has a directory of its own there, where the
@@ -28,7 +29,8 @@ from typing import Any
 
 import pytest
 
-from .plugin import _template
+from . import cassettes
+from .plugin import _scenario, _template
 
 # Where coverage hands its configuration to the programs a test starts: base64
 # of JSON, which is coverage's own affair and may change with it. links.feature
@@ -50,7 +52,19 @@ def named(item: pytest.Item) -> str:
         test |= {"feature": scenario.feature.filename, "line": scenario.line_number, "scenario": scenario.name}
         if getattr(scenario, "rule", None) is not None:
             test |= {"rule": scenario.rule.name, "tags": sorted(scenario.rule.tags)}
+        if os.environ.get(cassettes.MODE):  # the harness is on
+            test["cassette"] = _cassette(item, scenario)
     return json.dumps(test, sort_keys=True)
+
+
+def _cassette(item: pytest.Item, scenario: Any) -> str:
+    """The cassette a scenario replays: the one its tag names, else its own. One
+    that a step borrows is not known before the scenario runs."""
+    for tag in sorted(set(scenario.tags) | set(scenario.feature.tags)):
+        if tag.startswith("cassette:") and "/" in tag:
+            return tag.removeprefix("cassette:").strip('"').removesuffix(".json") + ".json"
+    named = _scenario(item)
+    return named.relative if named else ""
 
 
 def _children(context: str | None) -> None:
