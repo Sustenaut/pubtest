@@ -81,6 +81,39 @@ Feature: Which tests run which code
         The program prices food: prices/a-label.json, recorded 2026-12-02T10:00:00Z
         """
 
+    Scenario: A step says whose answers a test ran on
+      Given the copy's scenario "The program prices food" starts with the step "Given the cassette of "A label""
+      And the copy replays the recorded answers:
+        | cassette       | recorded                       |
+        | prices/a-label | {"at": "2026-12-02T10:00:00Z"} |
+      When I read what the copy's links say each test replays
+      Then the result is:
+        """
+        A label: prices/a-label.json, recorded 2026-12-02T10:00:00Z
+        The program prices food: prices/a-label.json, recorded 2026-12-02T10:00:00Z
+        """
+
+    Scenario: A test that put faults on its calls names them, and never what they say
+      Given the copy's scenario "A label" starts with the step "Given the "github" integration answers with 503, then as recorded"
+      And the copy's scenario "A loaf of bread" starts with the step "Given "gh" does not finish in time"
+      And the copy replays the recorded answers:
+        | cassette       | recorded                       |
+        | prices/a-label | {"at": "2026-12-02T10:00:00Z"} |
+      When I read what the copy's links say each test puts on its calls
+      Then the result is:
+        """
+        A label: status 503 on github, first
+        A loaf of bread: timeout on gh
+        """
+
+    Scenario: What a test ran on is its last run's
+      Given the copy replays the recorded answers:
+        | cassette       | recorded                       |
+        | prices/a-label | {"at": "2026-12-02T10:00:00Z"} |
+      And the copy's suite runs again over what that run left, with the harness off
+      When I read what the copy's links say each test replays
+      Then the result is ""
+
     Scenario: The end of a module's name is enough where no other ends so
       When I run pubtest "explain rates:forgotten"
       Then the result includes "linked.rates:forgotten"

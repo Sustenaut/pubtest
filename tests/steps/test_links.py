@@ -30,14 +30,15 @@ FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "linked"
 WORKSPACE = FIXTURE.parent / "priced"
 
 
-def _suite(root: Path, *plugin: str) -> None:
+def _suite(root: Path, *plugin: str, fresh: bool = True) -> None:
     """Run the package's suite under coverage, apart from the coverage that
     measures this one."""
-    shutil.rmtree(root / "coverage", ignore_errors=True)
+    if fresh:
+        shutil.rmtree(root / "coverage", ignore_errors=True)
     environment = {name: value for name, value in os.environ.items() if not name.startswith(("COVERAGE_", "PYTEST_"))}
     environment |= {"PYTHONPATH": str(root / "src"), "COVERAGE_CORE": "ctrace",
                     "COVERAGE_RCFILE": str(root / "pyproject.toml"), "COVERAGE_FILE": str(root / "coverage" / ".coverage")}
-    (root / "coverage").mkdir()
+    (root / "coverage").mkdir(exist_ok=True)
     for arguments in (["run", "-m", "pytest", "-q", "-p", "no:cacheprovider", *plugin], ["combine", "-q"]):
         done = subprocess.run([sys.executable, "-m", "coverage", *arguments], cwd=root / "tests", env=environment,
                               capture_output=True, text=True, check=False)
@@ -51,8 +52,8 @@ def _pubtest(line: str, root: Path) -> str:
     return said.getvalue().rstrip("\n") + (f"\nexit {code}" if code else "")
 
 
-def _traced(root: Path) -> None:
-    _suite(root, "-p", "pubtest.trace")
+def _traced(root: Path, *, fresh: bool = True) -> None:
+    _suite(root, "-p", "pubtest.trace", fresh=fresh)
     assert "6 tests linked" in _pubtest("links", root)
 
 
@@ -208,16 +209,30 @@ def tagged(pubtest_ctx, title, tag):
     replaced(pubtest_ctx, "tests/features/prices.feature", f"Scenario: {title}", f"{tag}\n    Scenario: {title}")
 
 
+def _record(pubtest_ctx, monkeypatch, datatable) -> None:
+    kept = pubtest_ctx.copy.parent / "linked-data" / "integrations" / "cassettes"
+    monkeypatch.setenv("PUBTEST_CASSETTES", "1")
+    monkeypatch.setenv("INTEGRATIONS_CASSETTES", str(kept))
+    for cassette, recorded in datatable[1:]:
+        path = kept / f"{cassette}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f'{{"format": "integrations.cassette/1", "current": {{"recorded": {recorded}, "calls": []}}}}', encoding="utf-8")
+
+
 @given("the copy replays the recorded answers:")
 def replays(pubtest_ctx, monkeypatch, datatable):
-    """The harness itself needs integrations, which this suite runs without; the
-    links read only its mode and the files."""
-    monkeypatch.setenv("INTEGRATIONS_MODE", "replay")
-    for cassette, recorded in datatable[1:]:
-        path = pubtest_ctx.copy.parent / "linked-data" / "integrations" / "cassettes" / f"{cassette}.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(f'{{"current": {{"recorded": {recorded}, "calls": []}}}}', encoding="utf-8")
+    _record(pubtest_ctx, monkeypatch, datatable)
     linked_again(pubtest_ctx)
+
+
+@given("the Rust copy replays the recorded answers:")
+def rust_replays(pubtest_ctx, monkeypatch, datatable, built):
+    _record(pubtest_ctx, monkeypatch, datatable)
+    profiles = pubtest_ctx.copy / "coverage" / "profiles"
+    shutil.rmtree(profiles)
+    _rust_suite(built, PUBTEST_PROFILES=str(profiles), PUBTEST_PROFILES_LIVE="1")
+    assert "5 tests linked to 12 of 14 functions" in _pubtest(
+        f"links --data {profiles} --links {pubtest_ctx.copy / 'coverage' / 'links.json'}", built)
 
 
 @when("I read what the copy's links say each test replays")
@@ -227,6 +242,30 @@ def read_replays(pubtest_ctx):
         return "\n".join(sorted(
             f"{test['scenario']}: {held['cassette']}, {' '.join(filter(None, (held['source'], held.get('at'))))}"
             for test in tests if (held := test.get("replays"))))
+    pubtest_ctx.attempt(said)
+
+
+@given(phrase('the copy\'s scenario "{title}" starts with the step "{step}"'))
+def starts_with(pubtest_ctx, title, step):
+    replaced(pubtest_ctx, "tests/features/prices.feature", f"Scenario: {title}\n", f"Scenario: {title}\n      {step}\n")
+
+
+@given("the copy's suite runs again over what that run left, with the harness off")
+def harness_off(pubtest_ctx, monkeypatch):
+    monkeypatch.setenv("PUBTEST_CASSETTES", "0")
+    assert list((pubtest_ctx.copy / "coverage" / "answers").iterdir())
+    _traced(pubtest_ctx.copy, fresh=False)
+
+
+@when("I read what the copy's links say each test puts on its calls")
+def read_faults(pubtest_ctx):
+    def said() -> str:
+        tests = links.load(pubtest_ctx.copy / "coverage" / "links.json")["tests"]
+        return "\n".join(sorted(
+            f"{test['scenario']}: " + "; ".join(
+                f"{fault['effect']} on {fault['on']}" + (f", {fault['nth']}" if "nth" in fault else "")
+                for fault in test["faults"])
+            for test in tests if "faults" in test))
     pubtest_ctx.attempt(said)
 
 

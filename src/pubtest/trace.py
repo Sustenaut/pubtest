@@ -5,8 +5,10 @@
 Each test is a coverage context, in this process, in pytest-xdist's workers
 and in the Python programs a test starts (coverage's `patch = subprocess`).
 `pubtest links` reads the result. A scenario's context also names its feature,
-its line, and the Gherkin `Rule` it stands under, with the rule's tags; and,
-where the suite replays recorded answers, the cassette they would be in.
+its line, and the Gherkin `Rule` it stands under, with the rule's tags. Where
+the suite replays recorded answers, each scenario says as it ends which cassette
+it ran on and what faults it put on the calls, in a file of its own beside the
+coverage: a step can borrow a cassette, so neither is known before.
 
 For Rust programs, PUBTEST_PROFILES names a directory instead, and nothing has
 to measure this process: each test has a directory of its own there, where the
@@ -19,7 +21,6 @@ that a test kills leaves its own too; they have to be built for it, with
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 import os
 import warnings
@@ -29,8 +30,8 @@ from typing import Any
 
 import pytest
 
-from . import cassettes
-from .plugin import _scenario, _template
+from .links import answers, key
+from .plugin import _TAPE, _template
 
 # Where coverage hands its configuration to the programs a test starts: base64
 # of JSON, which is coverage's own affair and may change with it. links.feature
@@ -43,6 +44,8 @@ PROFILES = "PUBTEST_PROFILES"
 LIVE = "PUBTEST_PROFILES_LIVE"
 PROFILE = "LLVM_PROFILE_FILE"
 
+_ANSWERS = pytest.StashKey[Path]()
+
 
 def named(item: pytest.Item) -> str:
     """The test as a context: JSON, so `pubtest links` need not parse a name."""
@@ -52,19 +55,13 @@ def named(item: pytest.Item) -> str:
         test |= {"feature": scenario.feature.filename, "line": scenario.line_number, "scenario": scenario.name}
         if getattr(scenario, "rule", None) is not None:
             test |= {"rule": scenario.rule.name, "tags": sorted(scenario.rule.tags)}
-        if os.environ.get(cassettes.MODE):  # the harness is on
-            test["cassette"] = _cassette(item, scenario)
     return json.dumps(test, sort_keys=True)
 
 
-def _cassette(item: pytest.Item, scenario: Any) -> str:
-    """The cassette a scenario replays: the one its tag names, else its own. One
-    that a step borrows is not known before the scenario runs."""
-    for tag in sorted(set(scenario.tags) | set(scenario.feature.tags)):
-        if tag.startswith("cassette:") and "/" in tag:
-            return tag.removeprefix("cassette:").strip('"').removesuffix(".json") + ".json"
-    named = _scenario(item)
-    return named.relative if named else ""
+def _answers(context: str, measuring: Any) -> Path:
+    """The file in which this test says what answers it ran on."""
+    measured = os.environ[PROFILES] if measuring is None else measuring.get_option("run:data_file")
+    return answers(Path(measured).absolute(), context, rust=measuring is None)
 
 
 def _children(context: str | None) -> None:
@@ -90,7 +87,7 @@ def _profiles(context: str | None) -> None:
     if context is None:
         os.environ[PROFILE] = os.devnull
         return
-    mine = Path(top).absolute() / hashlib.sha256(context.encode()).hexdigest()[:32]
+    mine = Path(top).absolute() / key(context)
     mine.mkdir(parents=True, exist_ok=True)
     (mine / "test.json").write_text(context, encoding="utf-8")
     os.environ[PROFILE] = str(mine / ("%m%c.profraw" if os.environ.get(LIVE) else "%m.profraw"))
@@ -125,6 +122,8 @@ def pytest_runtest_protocol(item: pytest.Item) -> Iterator[None]:
         measuring.switch_context(context)
     _children(context)
     _profiles(context)
+    said = item.stash[_ANSWERS] = _answers(context, measuring)  # now: a step may change the directory
+    said.unlink(missing_ok=True)  # an earlier run's
     try:
         return (yield)
     finally:
@@ -132,3 +131,14 @@ def pytest_runtest_protocol(item: pytest.Item) -> Iterator[None]:
         _profiles(None)
         if measuring is not None:
             measuring.switch_context("")
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_bdd_after_scenario(request: pytest.FixtureRequest) -> None:
+    """Before the harness closes the scenario's tape, and forgets it."""
+    tape = request.node.stash.get(_TAPE, None)
+    if tape is None:
+        return
+    said = request.node.stash[_ANSWERS]
+    said.parent.mkdir(parents=True, exist_ok=True)
+    said.write_text(json.dumps(tape.answers()), encoding="utf-8")

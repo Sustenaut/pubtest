@@ -378,6 +378,21 @@ class Tape:
                    for i, c in enumerate(cassette.calls) if i in used]
         return made.made(entries, declared)
 
+    def answers(self) -> dict[str, Any]:
+        """Whose answers the scenario runs on, for `pubtest links`: the cassette, by its
+        path among them, and the faults its steps put on the calls, each the integration or
+        program it is on and its effect. No body, path or argument: those say what was
+        asked and answered."""
+        faults: list[dict[str, str]] = []
+        for rule in (fault.rule for fault in self.faulty.rules):
+            fault = {"on": rule.get("program") or rule["match"].split()[0], "effect": rule["effect"]}
+            if rule["nth"] != "*":
+                fault["nth"] = rule["nth"]
+            if fault not in faults:
+                faults.append(fault)
+        return {"cassette": (self.borrowed or self.path).relative_to(self.settings.cassettes).as_posix(),
+                "faults": faults}
+
     # --- what the steps change -------------------------------------------------
 
     def borrow(self, selector: str) -> None:
