@@ -71,9 +71,17 @@ Feature: Which tests run which code
 
     Scenario: A tag says whose answers a test ran on
       Given the copy's scenario "The program prices food" is tagged "@cassette:prices/a-label"
+      And the copy's scenario "The program prices food" starts with the steps:
+        """
+        When this process asks crates.io for "itoa"
+        """
+      And the copy's scenario "A label" starts with the steps:
+        """
+        When this process asks crates.io for "itoa"
+        """
       And the copy replays the recorded answers:
-        | cassette       | recorded                       |
-        | prices/a-label | {"at": "2026-12-02T10:00:00Z"} |
+        | cassette       | recorded                       | crates |
+        | prices/a-label | {"at": "2026-12-02T10:00:00Z"} | itoa   |
       When I read what the copy's links say each test replays
       Then the result is:
         """
@@ -82,10 +90,18 @@ Feature: Which tests run which code
         """
 
     Scenario: A step says whose answers a test ran on
-      Given the copy's scenario "The program prices food" starts with the step "Given the cassette of "A label""
+      Given the copy's scenario "The program prices food" starts with the steps:
+        """
+        Given the cassette of "A label"
+        When this process asks crates.io for "itoa"
+        """
+      And the copy's scenario "A label" starts with the steps:
+        """
+        When a program asks crates.io for "itoa"
+        """
       And the copy replays the recorded answers:
-        | cassette       | recorded                       |
-        | prices/a-label | {"at": "2026-12-02T10:00:00Z"} |
+        | cassette       | recorded                       | crates |
+        | prices/a-label | {"at": "2026-12-02T10:00:00Z"} | itoa   |
       When I read what the copy's links say each test replays
       Then the result is:
         """
@@ -93,18 +109,81 @@ Feature: Which tests run which code
         The program prices food: prices/a-label.json, recorded 2026-12-02T10:00:00Z
         """
 
-    Scenario: A test that put faults on its calls names them, and never what they say
-      Given the copy's scenario "A label" starts with the step "Given the "github" integration answers with 503, then as recorded"
-      And the copy's scenario "A loaf of bread" starts with the step "Given "gh" does not finish in time"
+    Scenario: A borrowed cassette that answers nothing is not named
+      Given the copy's scenario "The program prices food" starts with the steps:
+        """
+        Given the cassette of "A label"
+        """
       And the copy replays the recorded answers:
         | cassette       | recorded                       |
         | prices/a-label | {"at": "2026-12-02T10:00:00Z"} |
-      When I read what the copy's links say each test puts on its calls
-      Then the result is:
+      When I read what the copy's links say each test replays
+      Then the result is "A label: prices/a-label.json, recorded 2026-12-02T10:00:00Z"
+
+    Scenario Outline: The faults that <who>'s calls met are named, and never what they say
+      Given the copy's scenario "A label" starts with the steps:
         """
-        A label: status 503 on github, first
-        A loaf of bread: timeout on gh
+        Given the "crates-io" integration answers "GET /api/v1/crates/serde" with 404 and:
+          \"\"\"
+          {"secret": "text"}
+          \"\"\"
+        And the "crates-io.publish" integration can't be reached
+        When <who> asks crates.io for "<crates>"
         """
+      And the copy replays the recorded answers:
+        | cassette | recorded |
+      When I read what the copy's links say each test's calls met
+      Then the result is "<met>"
+
+      Examples:
+        | who          | crates      | met                                     |
+        | this process | serde       | A label: status 404 on crates-io        |
+        | this process | itoa        | A label: no-answer on crates-io.publish |
+        | a program    | serde       | A label: status 404 on crates-io        |
+        | a program    | itoa        | A label: no-answer on crates-io.publish |
+
+    Scenario: Two calls in a row that meet a fault each name both
+      Given the copy's scenario "A label" starts with the steps:
+        """
+        Given the "crates-io" integration answers "GET /api/v1/crates/serde" with 404 and:
+          \"\"\"
+          {}
+          \"\"\"
+        And the "crates-io" integration answers "GET /api/v1/crates/itoa" with 410 and:
+          \"\"\"
+          {}
+          \"\"\"
+        When this process asks crates.io for "serde, itoa"
+        """
+      And the copy replays the recorded answers:
+        | cassette | recorded |
+      When I read what the copy's links say each test's calls met
+      Then the result is "A label: status 404 on crates-io; status 410 on crates-io"
+
+    Scenario: A fault that no call meets is not named
+      Given the copy's scenario "A label" starts with the steps:
+        """
+        Given the "crates-io" integration answers "GET /api/v1/crates/misspelt" with 404 and:
+          \"\"\"
+          {}
+          \"\"\"
+        And the "github" integration can't be reached
+        And the "crates-io.publish" integration answers with 503, then as recorded
+        When this process asks crates.io for "serde"
+        """
+      And the copy replays the recorded answers:
+        | cassette | recorded |
+      When I read what the copy's links say each test's calls met
+      Then the result is "A label: status 503 on crates-io.publish, first"
+
+    Scenario: Links made where the answers were left behind are refused
+      Given the copy replays the recorded answers:
+        | cassette       | recorded                       |
+        | prices/a-label | {"at": "2026-12-02T10:00:00Z"} |
+      And the copy's "coverage/answers" is gone
+      When I run pubtest "links"
+      Then the result includes "the suite ran on recorded answers"
+      And the result includes "exit "
 
     Scenario: What a test ran on is its last run's
       Given the copy replays the recorded answers:

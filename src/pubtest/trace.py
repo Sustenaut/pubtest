@@ -6,9 +6,9 @@ Each test is a coverage context, in this process, in pytest-xdist's workers
 and in the Python programs a test starts (coverage's `patch = subprocess`).
 `pubtest links` reads the result. A scenario's context also names its feature,
 its line, and the Gherkin `Rule` it stands under, with the rule's tags. Where
-the suite replays recorded answers, each scenario says as it ends which cassette
-it ran on and what faults it put on the calls, in a file of its own beside the
-coverage: a step can borrow a cassette, so neither is known before.
+the suite replays recorded answers the context says so, and each scenario says as
+it ends which cassette and which faults answered its calls, in a file of its own
+beside the coverage: neither is known before.
 
 For Rust programs, PUBTEST_PROFILES names a directory instead, and nothing has
 to measure this process: each test has a directory of its own there, where the
@@ -31,7 +31,7 @@ from typing import Any
 import pytest
 
 from .links import answers, key
-from .plugin import _TAPE, _template
+from .plugin import _SETTINGS, _TAPE, _template
 
 # Where coverage hands its configuration to the programs a test starts: base64
 # of JSON, which is coverage's own affair and may change with it. links.feature
@@ -55,6 +55,9 @@ def named(item: pytest.Item) -> str:
         test |= {"feature": scenario.feature.filename, "line": scenario.line_number, "scenario": scenario.name}
         if getattr(scenario, "rule", None) is not None:
             test |= {"rule": scenario.rule.name, "tags": sorted(scenario.rule.tags)}
+        settings = item.config.stash.get(_SETTINGS, None)
+        if settings is not None and settings.active:
+            test["harness"] = True
     return json.dumps(test, sort_keys=True)
 
 
@@ -123,6 +126,7 @@ def pytest_runtest_protocol(item: pytest.Item) -> Iterator[None]:
     _children(context)
     _profiles(context)
     said = item.stash[_ANSWERS] = _answers(context, measuring)  # now: a step may change the directory
+    said.parent.mkdir(parents=True, exist_ok=True)
     said.unlink(missing_ok=True)  # an earlier run's
     try:
         return (yield)
@@ -139,6 +143,4 @@ def pytest_bdd_after_scenario(request: pytest.FixtureRequest) -> None:
     tape = request.node.stash.get(_TAPE, None)
     if tape is None:
         return
-    said = request.node.stash[_ANSWERS]
-    said.parent.mkdir(parents=True, exist_ok=True)
-    said.write_text(json.dumps(tape.answers()), encoding="utf-8")
+    request.node.stash[_ANSWERS].write_text(json.dumps(tape.answers()), encoding="utf-8")

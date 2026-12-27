@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -213,10 +214,15 @@ def _record(pubtest_ctx, monkeypatch, datatable) -> None:
     kept = pubtest_ctx.copy.parent / "linked-data" / "integrations" / "cassettes"
     monkeypatch.setenv("PUBTEST_CASSETTES", "1")
     monkeypatch.setenv("INTEGRATIONS_CASSETTES", str(kept))
-    for cassette, recorded in datatable[1:]:
+    kept.mkdir(parents=True, exist_ok=True)
+    for cassette, recorded, *crates in datatable[1:]:
+        calls = json.dumps([{
+            "plugin": "crates-io.publish", "operation": "versions",
+            "request": {"method": "GET", "url": f"https://crates.io/api/v1/crates/{crate}"},
+            "response": {"status": 200, "json": {}}} for crate in crates])
         path = kept / f"{cassette}.json"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(f'{{"format": "integrations.cassette/1", "current": {{"recorded": {recorded}, "calls": []}}}}', encoding="utf-8")
+        path.write_text(f'{{"format": "integrations.cassette/1", "current": {{"recorded": {recorded}, "calls": {calls}}}}}', encoding="utf-8")
 
 
 @given("the copy replays the recorded answers:")
@@ -245,9 +251,15 @@ def read_replays(pubtest_ctx):
     pubtest_ctx.attempt(said)
 
 
-@given(phrase('the copy\'s scenario "{title}" starts with the step "{step}"'))
-def starts_with(pubtest_ctx, title, step):
-    replaced(pubtest_ctx, "tests/features/prices.feature", f"Scenario: {title}\n", f"Scenario: {title}\n      {step}\n")
+@given(phrase('the copy\'s scenario "{title}" starts with the steps:'))
+def starts_with(pubtest_ctx, title, docstring):
+    steps = "".join(f"      {line}\n" for line in docstring.splitlines())
+    replaced(pubtest_ctx, "tests/features/prices.feature", f"Scenario: {title}\n", f"Scenario: {title}\n{steps}")
+
+
+@given(phrase('the copy\'s "{path}" is gone'))
+def gone(pubtest_ctx, path):
+    shutil.rmtree(pubtest_ctx.copy / path)
 
 
 @given("the copy's suite runs again over what that run left, with the harness off")
@@ -257,7 +269,7 @@ def harness_off(pubtest_ctx, monkeypatch):
     _traced(pubtest_ctx.copy, fresh=False)
 
 
-@when("I read what the copy's links say each test puts on its calls")
+@when("I read what the copy's links say each test's calls met")
 def read_faults(pubtest_ctx):
     def said() -> str:
         tests = links.load(pubtest_ctx.copy / "coverage" / "links.json")["tests"]

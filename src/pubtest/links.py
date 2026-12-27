@@ -304,6 +304,9 @@ def record(source: Source, measured: Path | None = None, programs: Path | None =
             if key in test:
                 test[key] = _relative(source.root, test[key])
         said = answers(measured, context, rust=source.rust)
+        if test.pop("harness", False) and not said.parent.is_dir():
+            raise NoLinks(f"the suite ran on recorded answers, and {said.parent}, where it says which, is not there: "
+                          "keep it beside the coverage, or run the suite again")
         if said.is_file():
             ran_on = json.loads(said.read_text(encoding="utf-8"))
             if replayed := _replayed(source.root, ran_on["cassette"]):
