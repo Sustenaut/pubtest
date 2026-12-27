@@ -46,6 +46,13 @@ Feature: Which tests run which Rust function
       When I read the tags the copy's links give the rule "Food is taxed at the lower rate"
       Then the result is "['rule:tariff.food']"
 
+    Scenario: A test that ran on recorded answers names them
+      Given the Rust copy replays the recorded answers:
+        | cassette              | recorded                       |
+        | quote/a-loaf-of-bread | {"at": "2026-12-02T10:00:00Z"} |
+      When I read what the copy's links say each test replays
+      Then the result is "A loaf of bread: quote/a-loaf-of-bread.json, recorded 2026-12-02T10:00:00Z"
+
   Rule: What a program ran before a signal ended it is linked when it writes its profile as it runs
 
     Scenario: A program that a test kills is linked to it

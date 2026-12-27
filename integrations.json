@@ -62,6 +62,14 @@
       "reason": "Release records, not code"
     },
     {
+      "path": "tests/fixtures/linked/**",
+      "reason": "A test's package, whose calls a cassette or a fault answers: none leaves the machine"
+    },
+    {
+      "path": "tests/steps/test_links.py",
+      "reason": "Writes the cassettes of that package"
+    },
+    {
       "path": "tests/steps/test_record_branch.py",
       "reason": "Stand-ins for gh, bws and GitHub: no call leaves the machine"
     }

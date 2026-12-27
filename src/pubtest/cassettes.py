@@ -378,6 +378,53 @@ class Tape:
                    for i, c in enumerate(cassette.calls) if i in used]
         return made.made(entries, declared)
 
+    def answers(self) -> dict[str, Any]:
+        """What the scenario's calls were answered by, for `pubtest links`: the cassette, by
+        its path among them ("" for another's that answered nothing), and the faults that
+        decided a call, each the integration or program it is on and its effect. No body,
+        path or argument: those say what was asked and answered."""
+        log = self.t.Shared(self.shared.directory).news()
+        faults: list[dict[str, str]] = []
+        for rule in self._decided(log):
+            fault = {"on": rule.get("program") or rule["match"].split()[0], "effect": rule["effect"]}
+            if rule["nth"] != "*":
+                fault["nth"] = rule["nth"]
+            if fault not in faults:
+                faults.append(fault)
+        # Its own cassette needs no asking: _check fails a scenario that leaves an answer of it unused.
+        ran_on = self.path if self.borrowed is None else self.borrowed if any("cassette" in e for e in log) else None
+        return {"cassette": ran_on.relative_to(self.settings.cassettes).as_posix() if ran_on else "", "faults": faults}
+
+    def _decided(self, log: list[dict]) -> list[dict]:
+        """The rules of the faults that decided a call, this process's or a program's. The
+        log has each match, a call's together and in the rules' order, and the first that
+        applies decides. `_new_call` parts this process's calls. Two calls a program makes
+        in a row can look like one, when each meets another rule: the second's fault is
+        then left out, since what is named here has to have happened."""
+        rules = [self.t.Fault(fault.rule) for fault in self.faulty.rules]
+        decided: set[int] = set()
+        last: tuple[int, int] | None = None  # the process and rule of the match before, in the same call
+        free = True  # whether no rule has decided this call yet
+        for entry in log:
+            if "fault" not in entry:
+                last = None
+                continue
+            at = entry["fault"]
+            if last is None or last[0] != entry["pid"] or last[1] >= at:
+                free = True
+            last = entry["pid"], at
+            rules[at].seen += 1
+            if free and rules[at].applies():
+                decided.add(at)
+                free = False
+        return [rules[at].rule for at in sorted(decided)]
+
+    def _new_call(self) -> None:
+        """Say in the scenario's log that this process makes a call: integrations reads
+        only the entries it knows."""
+        with self.shared:
+            self.shared.tell({"asks": True})
+
     # --- what the steps change -------------------------------------------------
 
     def borrow(self, selector: str) -> None:
@@ -456,10 +503,12 @@ class Tape:
 
     def send(self, request: Any, timeout: float) -> Any:
         self.requests.append((request.plugin or None, request.operation or None))
+        self._new_call()
         return self.faulty.send(request, timeout)
 
     def run(self, request: Any, timeout: float) -> Any:
         self.requests.append((request.plugin or None, request.operation or None))
+        self._new_call()
         return self.faulty.run(request, timeout)
 
     def is_secret(self, value: str) -> bool:

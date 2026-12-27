@@ -253,6 +253,17 @@ def _rust_ran(source: Source, profiles: Path, programs: Path) -> tuple[list[str]
     return sorted(by_test), lines
 
 
+def key(context: str) -> str:
+    """A test's context as a file's name."""
+    return hashlib.sha256(context.encode()).hexdigest()[:32]
+
+
+def answers(measured: Path, context: str, *, rust: bool) -> Path:
+    """Where a traced scenario says what answers it ran on: in the directory of
+    profiles, or beside coverage's data."""
+    return (measured if rust else measured.parent) / "answers" / f"{key(context)}.json"
+
+
 def _replayed(root: Path, cassette: str) -> dict[str, str] | None:
     """The recorded answers a test ran on: the cassette, and when they were
     recorded, or that a person wrote them. None where there are none, since a
@@ -271,11 +282,11 @@ def _replayed(root: Path, cassette: str) -> dict[str, str] | None:
 def record(source: Source, measured: Path | None = None, programs: Path | None = None) -> dict[str, Any]:
     """links.json's content, from what a traced run left: coverage's data, or
     for Rust the profiles, and the programs that wrote them."""
+    measured = measured or source.root / "coverage" / ("profiles" if source.rust else ".coverage")
     if source.rust:
-        contexts, by_line = _rust_ran(source, measured or source.root / "coverage" / "profiles",
-                                      programs or source.root / "target" / "traced" / "debug")
+        contexts, by_line = _rust_ran(source, measured, programs or source.root / "target" / "traced" / "debug")
     else:
-        contexts, by_line = _python_ran(source, measured or source.root / "coverage" / ".coverage")
+        contexts, by_line = _python_ran(source, measured)
     number = {context: at for at, context in enumerate(contexts)}
     modules = {}
     for name in sorted(source.modules):
@@ -292,8 +303,16 @@ def record(source: Source, measured: Path | None = None, programs: Path | None =
         for key in ("module", "feature"):
             if key in test:
                 test[key] = _relative(source.root, test[key])
-        if replayed := _replayed(source.root, test.pop("cassette", "")):
-            test["replays"] = replayed
+        said = answers(measured, context, rust=source.rust)
+        if test.pop("harness", False) and not said.parent.is_dir():
+            raise NoLinks(f"the suite ran on recorded answers, and {said.parent}, where it says which, is not there: "
+                          "keep it beside the coverage, or run the suite again")
+        if said.is_file():
+            ran_on = json.loads(said.read_text(encoding="utf-8"))
+            if replayed := _replayed(source.root, ran_on["cassette"]):
+                test["replays"] = replayed
+            if ran_on["faults"]:
+                test["faults"] = ran_on["faults"]
         tests.append(test)
     return {"format": FORMAT, "tests": tests, "modules": modules, "files": _others(source)}
 

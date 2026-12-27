@@ -231,7 +231,7 @@ change to the shape is a new format:
 | Key | Holds |
 |---|---|
 | `format` | 1 |
-| `tests` | a list, each with `id` (pytest's) and `module` (its file); a scenario's also `feature`, `line` and `scenario`, and under a Gherkin `Rule`, `rule` (its name) and `tags` (the rule's, without `@`); one that ran on recorded answers `replays`: the `cassette`, its `source` (`recorded`, with `at`, or `written` by hand), and never what was asked or answered |
+| `tests` | a list, each with `id` (pytest's) and `module` (its file); a scenario's also `feature`, `line` and `scenario`, and under a Gherkin `Rule`, `rule` (its name) and `tags` (the rule's, without `@`); one that ran on recorded answers `replays`: the `cassette`, its `source` (`recorded`, with `at`, or `written` by hand), and never what was asked or answered; one whose calls met faults that the suite put on them `faults`: a list, each with the integration or program it is `on`, its `effect` (`no-answer`, `status 503`, `timeout`...) and, when it is not of every call, `nth`: `first`, a number, or `after N`. A fault that no call met is not named, nor is a borrowed cassette that answered nothing. Never turn a missing key into a claim: a scenario on a fake service or a stand-in has neither, as one that asks nothing has |
 | `modules` | by dotted name (`crate.module` in Rust): `outline`, the hash of the module without its functions' bodies, and `functions`, by dotted name in the module, each with its `hash` and `tests`, positions in `tests` |
 | `files` | the hash of every other file compared, by its path from the root |
 
