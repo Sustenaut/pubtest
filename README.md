@@ -183,7 +183,8 @@ the links were made: through a fixture shared by a session, or a module
 imported by name (importlib, `__getattr__`), which no import statement shows.
 So CI still runs the whole suite. A function written on one line is linked to
 a test that imports its module in its own body, though the test may not call it.
-The npm package has no links yet.
+A scenario that borrows another's cassette by a step, not by a tag, is not
+known to replay it. The npm package has no links yet.
 
 ### Rust
 
@@ -230,7 +231,7 @@ change to the shape is a new format:
 | Key | Holds |
 |---|---|
 | `format` | 1 |
-| `tests` | a list, each with `id` (pytest's) and `module` (its file); a scenario's also `feature`, `line` and `scenario`, and under a Gherkin `Rule`, `rule` (its name) and `tags` (the rule's, without `@`) |
+| `tests` | a list, each with `id` (pytest's) and `module` (its file); a scenario's also `feature`, `line` and `scenario`, and under a Gherkin `Rule`, `rule` (its name) and `tags` (the rule's, without `@`); one that ran on recorded answers `replays`: the `cassette`, its `source` (`recorded`, with `at`, or `written` by hand), and never what was asked or answered |
 | `modules` | by dotted name (`crate.module` in Rust): `outline`, the hash of the module without its functions' bodies, and `functions`, by dotted name in the module, each with its `hash` and `tests`, positions in `tests` |
 | `files` | the hash of every other file compared, by its path from the root |
 

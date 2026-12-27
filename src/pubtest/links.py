@@ -253,6 +253,21 @@ def _rust_ran(source: Source, profiles: Path, programs: Path) -> tuple[list[str]
     return sorted(by_test), lines
 
 
+def _replayed(root: Path, cassette: str) -> dict[str, str] | None:
+    """The recorded answers a test ran on: the cassette, and when they were
+    recorded, or that a person wrote them. None where there are none, since a
+    scenario that calls nothing has no cassette. What was asked and answered
+    stays in the cassette, which may be private."""
+    kept = cassettes.settings(root).cassettes
+    path = kept / cassette if kept and cassette else None
+    if path is None or not path.is_file():
+        return None
+    recorded = (json.loads(path.read_text(encoding="utf-8")).get("current") or {}).get("recorded") or {}
+    if cassettes.written(path):
+        return {"cassette": cassette, "source": "written"}
+    return {"cassette": cassette, "source": "recorded", "at": recorded.get("at", "")}
+
+
 def record(source: Source, measured: Path | None = None, programs: Path | None = None) -> dict[str, Any]:
     """links.json's content, from what a traced run left: coverage's data, or
     for Rust the profiles, and the programs that wrote them."""
@@ -277,6 +292,8 @@ def record(source: Source, measured: Path | None = None, programs: Path | None =
         for key in ("module", "feature"):
             if key in test:
                 test[key] = _relative(source.root, test[key])
+        if replayed := _replayed(source.root, test.pop("cassette", "")):
+            test["replays"] = replayed
         tests.append(test)
     return {"format": FORMAT, "tests": tests, "modules": modules, "files": _others(source)}
 

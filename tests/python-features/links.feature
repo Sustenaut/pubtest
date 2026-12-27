@@ -55,6 +55,32 @@ Feature: Which tests run which code
       When I read the tags the copy's links give the rule "Food is taxed at the lower rate"
       Then the result is "['rule:rates.food']"
 
+    Scenario: A test that ran on recorded answers names them, and never what they say
+      Given the copy replays the recorded answers:
+        | cassette                   | recorded                       |
+        | prices/a-label             | {"at": "2026-12-02T10:00:00Z"} |
+        | prices/a-loaf-of-bread     | {"source": "written"}          |
+        | prices/a-tool/2            | {"at": "2026-11-30T09:00:00Z"} |
+      When I read what the copy's links say each test replays
+      Then the result is:
+        """
+        A label: prices/a-label.json, recorded 2026-12-02T10:00:00Z
+        A loaf of bread: prices/a-loaf-of-bread.json, written
+        A tool: prices/a-tool/2.json, recorded 2026-11-30T09:00:00Z
+        """
+
+    Scenario: A tag says whose answers a test ran on
+      Given the copy's scenario "The program prices food" is tagged "@cassette:prices/a-label"
+      And the copy replays the recorded answers:
+        | cassette       | recorded                       |
+        | prices/a-label | {"at": "2026-12-02T10:00:00Z"} |
+      When I read what the copy's links say each test replays
+      Then the result is:
+        """
+        A label: prices/a-label.json, recorded 2026-12-02T10:00:00Z
+        The program prices food: prices/a-label.json, recorded 2026-12-02T10:00:00Z
+        """
+
     Scenario: The end of a module's name is enough where no other ends so
       When I run pubtest "explain rates:forgotten"
       Then the result includes "linked.rates:forgotten"
