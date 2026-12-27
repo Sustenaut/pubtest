@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubtest 0.8.13 is released as v0.8.13 from commit f95715a7260c8a0b10d856f3d25b1e93c1dd37a4.",
+      "content": "pubtest 0.8.14 is released as v0.8.14 from commit 11c365e78cbb6ffc5475289aadde89ec6028766e.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubtest",
-            "0.8.13",
+            "0.8.14",
             "",
             "",
-            "v0.8.13",
-            "f95715a7260c8a0b10d856f3d25b1e93c1dd37a4"
+            "v0.8.14",
+            "11c365e78cbb6ffc5475289aadde89ec6028766e"
           ]
         ]
       },
-      "scope": "the published release v0.8.13 of pubtest",
+      "scope": "the published release v0.8.14 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "f95715a7260c8a0b10d856f3d25b1e93c1dd37a4"
+          "revision": "11c365e78cbb6ffc5475289aadde89ec6028766e"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubtest 0.8.13 was released on 2026-12-26 from commit f95715a7260c8a0b10d856f3d25b1e93c1dd37a4 with these changes.",
+      "content": "pubtest 0.8.14 was released on 2026-12-27 from commit 11c365e78cbb6ffc5475289aadde89ec6028766e with these changes.",
       "data": {
         "columns": [
           {
@@ -58,24 +58,24 @@
         "rows": [
           [
             "added",
-            "`pubtest.trace` links what a Rust program ran before a signal ended it, as when a test kills a server: with PUBTEST_PROFILES_LIVE set, each program writes its profile as it runs (built with `-Cllvm-args=-runtime-counter-relocation` too)"
+            "`pubtest links` says which tests ran on recorded answers: a test in links.json has `replays`, with the cassette and when it was recorded, or that it was written by hand"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.13 of pubtest",
+      "scope": "the published release v0.8.14 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "f95715a7260c8a0b10d856f3d25b1e93c1dd37a4"
+          "revision": "11c365e78cbb6ffc5475289aadde89ec6028766e"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubtest 0.8.13 passed these security checks before release on 2026-12-26.",
+      "content": "pubtest 0.8.14 passed these security checks before release on 2026-12-27.",
       "data": {
         "columns": [
           {
@@ -107,44 +107,44 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52000637386"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52063870703"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "15fd5b1724fa85295fde4db2ebadb41a8e9d2616b91e835275860c90ae98a980"
+            "537a0aa52090d2c47bd9410c1507ae8853c001814c03921c2ad46a7a41533ad1"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "f95715a7260c8a0b10d856f3d25b1e93c1dd37a4"
+            "11c365e78cbb6ffc5475289aadde89ec6028766e"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "f95715a7260c8a0b10d856f3d25b1e93c1dd37a4"
+            "11c365e78cbb6ffc5475289aadde89ec6028766e"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.13 of pubtest",
+      "scope": "the published release v0.8.14 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "f95715a7260c8a0b10d856f3d25b1e93c1dd37a4"
+          "revision": "11c365e78cbb6ffc5475289aadde89ec6028766e"
         }
       ]
     }
   },
-  "created": "2026-12-26T00:00:00Z",
+  "created": "2026-12-27T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
