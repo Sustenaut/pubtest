@@ -235,6 +235,58 @@ change to the shape is a new format:
 | `modules` | by dotted name (`crate.module` in Rust): `outline`, the hash of the module without its functions' bodies, and `functions`, by dotted name in the module, each with its `hash` and `tests`, positions in `tests` |
 | `files` | the hash of every other file compared, by its path from the root |
 
+### Breaking the code on purpose
+
+A test that passes says nothing about what it would catch. `pubtest break`
+makes small breakages in a Python module, one at a time, and runs the tests
+linked to the function each is in:
+
+```sh
+pubtest break prices              # turn comparisons round, drop conditions and refusals
+pubtest break prices:gross        # in one function
+pubtest break --planned           # the breakages in tests/breaks.json
+```
+
+```text
+4 of 5 breakages caught
+missed:
+  src/shop/prices.py:12: net >= 0  ->  (net > 0)
+```
+
+A missed breakage is a question: is a test missing, or does the breakage
+change nothing anyone could see? So the list never fails a run. It tries 40 of
+a module's breakages, the same ones each time, unless `--limit` says otherwise.
+Read a missed one before writing a test for it: a test that only pins how the
+code is written is worse than none.
+
+A planned breakage is one a person wrote: the way a real mistake would break
+a rule with an id (`@rule:ID`). It names the rule, and only the tests under that
+rule may catch it, by running and failing. `pubtest break --planned` fails when
+one is missed, or when the code it changes has moved on:
+
+```json
+{
+  "format": 1,
+  "breaks": [
+    {
+      "rule": "rates.food",
+      "file": "src/shop/rates.py",
+      "find": "kind == \"food\"",
+      "with": "kind == \"Food\"",
+      "why": "The name is compared as typed"
+    }
+  ]
+}
+```
+
+The breakages are made in a copy of the source tree, never in the tree itself.
+Before any, the tests must pass on the copy, and fail when the module can't be
+loaded, or the command stops: its answers would mean nothing. A test that
+fails on an edit that changes nothing (one that compares the source with a
+recorded hash) would seem to catch everything, so it is left out. A run that
+takes ten times as long as the unbroken one, and at least 20 seconds, counts as
+caught. Rust can't be broken this way yet.
+
 ## Developing
 
 ```sh
