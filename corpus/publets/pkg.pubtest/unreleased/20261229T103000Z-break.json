@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "`pubtest break MODULE` breaks a Python module on purpose, one small breakage at a time, and lists those no linked test catches; `pubtest break --planned` fails unless each breakage in tests/breaks.json is caught by the tests of the rule it names"
-}

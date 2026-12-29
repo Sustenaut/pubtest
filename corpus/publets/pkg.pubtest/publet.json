@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubtest 0.9.0 is released as v0.9.0 from commit 94ea9792b05a31d1ce2faf978a41049ccdb10cf2.",
+      "content": "pubtest 0.9.1 is released as v0.9.1 from commit 66e38b632b968d57528d0534fa18affc35d5cda8.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubtest",
-            "0.9.0",
+            "0.9.1",
             "",
             "",
-            "v0.9.0",
-            "94ea9792b05a31d1ce2faf978a41049ccdb10cf2"
+            "v0.9.1",
+            "66e38b632b968d57528d0534fa18affc35d5cda8"
           ]
         ]
       },
-      "scope": "the published release v0.9.0 of pubtest",
+      "scope": "the published release v0.9.1 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "94ea9792b05a31d1ce2faf978a41049ccdb10cf2"
+          "revision": "66e38b632b968d57528d0534fa18affc35d5cda8"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubtest 0.9.0 was released on 2026-12-29 from commit 94ea9792b05a31d1ce2faf978a41049ccdb10cf2 with these changes.",
+      "content": "pubtest 0.9.1 was released on 2026-12-29 from commit 66e38b632b968d57528d0534fa18affc35d5cda8 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,25 +57,25 @@
         ],
         "rows": [
           [
-            "changed",
-            "A suite doesn't start when two scenarios of a feature file have one title, and says which: pytest-bdd keeps them by their title, so only the last one ran and nothing said so"
+            "added",
+            "`pubtest break MODULE` breaks a Python module on purpose, one small breakage at a time, and lists those no linked test catches; `pubtest break --planned` fails unless each breakage in tests/breaks.json is caught by the tests of the rule it names"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.9.0 of pubtest",
+      "scope": "the published release v0.9.1 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "94ea9792b05a31d1ce2faf978a41049ccdb10cf2"
+          "revision": "66e38b632b968d57528d0534fa18affc35d5cda8"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubtest 0.9.0 passed these security checks before release on 2026-12-29.",
+      "content": "pubtest 0.9.1 passed these security checks before release on 2026-12-29.",
       "data": {
         "columns": [
           {
@@ -107,39 +107,39 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52455321484"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52526979453"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "85dc5e8add346dc9e3059996286fdbe1c51c62353063477d96f208f8aeb02422"
+            "683ea07dc686cd9219db87c9e98c2f12a9907295fa656b35c1350569e65e2ffe"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "94ea9792b05a31d1ce2faf978a41049ccdb10cf2"
+            "66e38b632b968d57528d0534fa18affc35d5cda8"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "94ea9792b05a31d1ce2faf978a41049ccdb10cf2"
+            "66e38b632b968d57528d0534fa18affc35d5cda8"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.9.0 of pubtest",
+      "scope": "the published release v0.9.1 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "94ea9792b05a31d1ce2faf978a41049ccdb10cf2"
+          "revision": "66e38b632b968d57528d0534fa18affc35d5cda8"
         }
       ]
     }
