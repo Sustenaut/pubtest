@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubtest 0.8.15 is released as v0.8.15 from commit 931662ee521c2c6c6e412d227346843638e1e771.",
+      "content": "pubtest 0.9.0 is released as v0.9.0 from commit 94ea9792b05a31d1ce2faf978a41049ccdb10cf2.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubtest",
-            "0.8.15",
+            "0.9.0",
             "",
             "",
-            "v0.8.15",
-            "931662ee521c2c6c6e412d227346843638e1e771"
+            "v0.9.0",
+            "94ea9792b05a31d1ce2faf978a41049ccdb10cf2"
           ]
         ]
       },
-      "scope": "the published release v0.8.15 of pubtest",
+      "scope": "the published release v0.9.0 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "931662ee521c2c6c6e412d227346843638e1e771"
+          "revision": "94ea9792b05a31d1ce2faf978a41049ccdb10cf2"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubtest 0.8.15 was released on 2026-12-27 from commit 931662ee521c2c6c6e412d227346843638e1e771 with these changes.",
+      "content": "pubtest 0.9.0 was released on 2026-12-29 from commit 94ea9792b05a31d1ce2faf978a41049ccdb10cf2 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,25 +57,25 @@
         ],
         "rows": [
           [
-            "added",
-            "`pubtest links` names the cassette a scenario borrows with a step, and in `faults` the faults that answered its calls: the integration or program, and the effect"
+            "changed",
+            "A suite doesn't start when two scenarios of a feature file have one title, and says which: pytest-bdd keeps them by their title, so only the last one ran and nothing said so"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.15 of pubtest",
+      "scope": "the published release v0.9.0 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "931662ee521c2c6c6e412d227346843638e1e771"
+          "revision": "94ea9792b05a31d1ce2faf978a41049ccdb10cf2"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubtest 0.8.15 passed these security checks before release on 2026-12-27.",
+      "content": "pubtest 0.9.0 passed these security checks before release on 2026-12-29.",
       "data": {
         "columns": [
           {
@@ -107,44 +107,44 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52088329778"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52455321484"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "454a555a6f6ae2bfc62651ee0bc3a63b827610b12bef0e04c041922cbc69bb04"
+            "85dc5e8add346dc9e3059996286fdbe1c51c62353063477d96f208f8aeb02422"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "931662ee521c2c6c6e412d227346843638e1e771"
+            "94ea9792b05a31d1ce2faf978a41049ccdb10cf2"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "931662ee521c2c6c6e412d227346843638e1e771"
+            "94ea9792b05a31d1ce2faf978a41049ccdb10cf2"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.15 of pubtest",
+      "scope": "the published release v0.9.0 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "931662ee521c2c6c6e412d227346843638e1e771"
+          "revision": "94ea9792b05a31d1ce2faf978a41049ccdb10cf2"
         }
       ]
     }
   },
-  "created": "2026-12-27T00:00:00Z",
+  "created": "2026-12-29T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
