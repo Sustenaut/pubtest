@@ -10,6 +10,8 @@
     pubtest links                        link each function to the tests that ran it (links.py)
     pubtest explain MODULE[:FUNCTION]    what imports it, and the tests that run it
     pubtest tests [--args]               the tests to run for what changed since the links
+    pubtest break MODULE[:FUNCTION]      break it on purpose, and list what no test noticed (breaks.py)
+    pubtest break --planned              the breakages in tests/breaks.json, which its rules' tests must catch
 
 It runs the repository's suite with PUBTEST_RECORD=1: pytest-bdd for a Python
 repository, cucumber-js for a Node one (pubrules.json's ci.language, else this
@@ -348,6 +350,51 @@ def _tests(source: Any, record: dict[str, Any], as_arguments: bool) -> None:
             print("\n".join(f"  {line}" for line in lines))
 
 
+def _copies(text: str) -> int:
+    if not text.isdigit() or int(text) < 1:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number from 1")
+    return int(text)
+
+
+def breaking(argv: list[str]) -> int:
+    """`pubtest break`: exit 1 when a planned breakage was missed, or none could be made."""
+    from . import breaks, links  # noqa: PLC0415
+    parser = argparse.ArgumentParser(
+        prog="pubtest break", allow_abbrev=False,
+        description="Break the code on purpose, in a copy, and list what no linked test notices. The broken code runs: "
+                    "with a refusal gone, its test does what was refused, with this shell's environment. Run it where "
+                    "nothing can be lost, such as a container or CI, with no credentials.")
+    what = parser.add_mutually_exclusive_group(required=True)
+    what.add_argument("name", nargs="?", help="a module, or one of its functions as MODULE:FUNCTION")
+    what.add_argument("--planned", action="store_true", help="the breakages in tests/breaks.json")
+    parser.add_argument("--limit", type=_copies, default=40, help="try at most this many of a module's (default: 40)")
+    parser.add_argument("--jobs", type=_copies, default=min(4, os.cpu_count() or 1), help="how many at a time")
+    parser.add_argument("--links", type=Path, help="the links file (default: coverage/links.json)")
+    parser.add_argument("--root", type=Path, default=Path.cwd(), help="the source tree (default: here)")
+    args = parser.parse_args(argv)
+    root = args.root.resolve()
+    try:
+        source = links.read(root)
+        record = links.load(args.links or root / "coverage" / "links.json")
+        found = breaks.planned(record, source) if args.planned else breaks.made(record, source, args.name)
+        chosen = found if args.planned else breaks.sample(found, args.limit)
+        tried, left = breaks.attempt(source, runner(root, "python")[1], chosen, args.jobs, strict=args.planned)
+    except (breaks.CannotBreak, links.NoLinks) as failed:
+        print(f"pubtest break: {failed}", file=sys.stderr)
+        return 1
+    missed = [one for one in tried if not one.caught]
+    slow = sum(one.caught and one.slow for one in tried)
+    of = f" (of {len(found)} possible)" if len(tried) < len(found) else ""
+    print(f"{len(tried) - len(missed)} of {len(tried)} breakages caught{of}{f', {slow} by the time limit' if slow else ''}")
+    if missed:
+        print("missed:")
+        print("\n".join(f"  {one.breakage.said}{f'  ({one.note})' if one.note else ''}" for one in missed))
+    if left:
+        print("left out, since any edit fails them:")
+        print("\n".join(f"  {test}" for test in left))
+    return 1 if missed and args.planned else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if not argv or argv[0] in ("-h", "--help"):
@@ -360,8 +407,10 @@ def main(argv: list[str] | None = None) -> int:
         return listing(argv[1:])
     if argv[0] in LINKED:
         return linked(argv)
+    if argv[0] == "break":
+        return breaking(argv[1:])
     if argv[0] != "record":
-        return _fail(f"no command {argv[0]!r}: pubtest record, record-branch, cassettes, links, explain or tests", 2)
+        return _fail(f"no command {argv[0]!r}: pubtest record, record-branch, cassettes, links, explain, tests or break", 2)
     return record(argv[1:])
 
 

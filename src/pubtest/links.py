@@ -434,7 +434,7 @@ def described(links: dict[str, Any], tests: set[int]) -> list[str]:
     return out
 
 
-def _wanted(links: dict[str, Any], name: str) -> str:
+def wanted(links: dict[str, Any], name: str) -> str:
     """The module a name means: its dotted name, or an end of it only one has."""
     ends = [module for module in links["modules"] if f".{module}".endswith(f".{name}")]
     if name in ends or len(ends) == 1:
@@ -447,7 +447,7 @@ def explained(source: Source, links: dict[str, Any], name: str) -> list[str]:
     """One module, or one function as MODULE:FUNCTION: what it imports, what
     imports it, the tests that run it and the functions none does."""
     module, _, function = name.partition(":")
-    module = _wanted(links, module)
+    module = wanted(links, module)
     functions = links["modules"][module]["functions"]
     if function:
         if function not in functions:

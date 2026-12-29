@@ -5,6 +5,7 @@ are traced once a run, and a copy of one for each scenario to edit."""
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -17,10 +18,11 @@ import coverage
 import pytest
 from pytest_bdd import given, scenarios, when
 
-from pubtest import links, rust, trace
+from pubtest import breaks, links, rust, trace
 from pubtest.cli import main
 from pubtest.steps import phrase
 
+scenarios("../tests/python-features/breaks.feature")
 scenarios("../tests/python-features/links.feature")
 scenarios("../tests/python-features/rust-links.feature")
 
@@ -49,7 +51,10 @@ def _suite(root: Path, *plugin: str, fresh: bool = True) -> None:
 def _pubtest(line: str, root: Path) -> str:
     said = io.StringIO()
     with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
-        code = main([*line.split(), "--root", str(root)])
+        try:
+            code = main([*line.split(), "--root", str(root)])
+        except SystemExit as left:
+            code = left.code
     return said.getvalue().rstrip("\n") + (f"\nexit {code}" if code else "")
 
 
@@ -315,3 +320,66 @@ def names_a_test(pubtest_ctx, monkeypatch):
             trace._children("a test")
         return str(warned[0].message)
     pubtest_ctx.attempt(warning)
+
+
+@given("the copy's suite is linked again")
+def suite_linked_again(pubtest_ctx):
+    _suite(pubtest_ctx.copy, "-p", "pubtest.trace")
+    assert "tests linked" in _pubtest("links", pubtest_ctx.copy)
+
+
+@given("the copy has a test that prices.py is as it was recorded")
+def recorded_hash(pubtest_ctx):
+    source = (pubtest_ctx.copy / "src" / "linked" / "prices.py").read_bytes()
+    (pubtest_ctx.copy / "tests" / "steps" / "test_recorded.py").write_text(
+        "import hashlib\nfrom pathlib import Path\n\nfrom linked import prices\n\n\ndef test_recorded():\n"
+        "    assert prices.label(1)\n"
+        "    assert hashlib.sha256(Path(prices.__file__).read_bytes()).hexdigest() == "
+        f"{hashlib.sha256(source).hexdigest()!r}\n", encoding="utf-8")
+
+
+@given("the copy has a test of rates:forgotten that rates.py is as it was recorded")
+def recorded_rates(pubtest_ctx):
+    source = (pubtest_ctx.copy / "src" / "linked" / "rates.py").read_bytes()
+    (pubtest_ctx.copy / "tests" / "steps" / "test_recorded.py").write_text(
+        "import hashlib\nfrom pathlib import Path\n\nfrom linked import rates\n\n\ndef test_recorded():\n"
+        "    rates.forgotten()\n"
+        "    assert hashlib.sha256(Path(rates.__file__).read_bytes()).hexdigest() == "
+        f"{hashlib.sha256(source).hexdigest()!r}\n", encoding="utf-8")
+
+
+@given(phrase('the copy\'s package has a folder "{name}" that prices.py imports'))
+def folder(pubtest_ctx, name):
+    package = pubtest_ctx.copy / "src" / "linked"
+    (package / name).mkdir()
+    (package / name / "__init__.py").write_text("", encoding="utf-8")
+    prices = package / "prices.py"
+    prices.write_text(prices.read_text(encoding="utf-8").replace(
+        "from linked import rates", f"from linked import {name}, rates  # noqa: F401"), encoding="utf-8")
+
+
+@given(phrase('the copy\'s tag "{tag}" is now "{other}"'))
+def retagged(pubtest_ctx, tag, other):
+    path = pubtest_ctx.copy / "tests" / "features" / "prices.feature"
+    text = path.read_text(encoding="utf-8")
+    assert text.count(tag) == 1
+    path.write_text(text.replace(tag, other), encoding="utf-8")
+
+
+@given("the copy's tests load the package from where it was first traced")
+def loads_another(pubtest_ctx, traced):
+    (pubtest_ctx.copy / "tests" / "conftest.py").write_text(
+        f"import os\nimport sys\n\nsys.path.insert(0, {str(traced / 'src')!r})\n"
+        f"os.environ['PYTHONPATH'] = {str(traced / 'src')!r}\n", encoding="utf-8")
+
+
+@given(phrase("a broken copy has {seconds:d} seconds to answer"))
+def shorter(monkeypatch, seconds):
+    monkeypatch.setattr(breaks, "PATIENCE", float(seconds))
+
+
+@given("the copy plans the breakage:")
+def plans(pubtest_ctx, datatable):
+    names, *rows = datatable
+    (pubtest_ctx.copy / "tests" / "breaks.json").write_text(json.dumps(
+        {"format": 1, "breaks": [dict(zip(names, row, strict=True)) for row in rows]}), encoding="utf-8")
