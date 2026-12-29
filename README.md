@@ -262,7 +262,8 @@ code is written is worse than none.
 A planned breakage is one a person wrote: the way a real mistake would break
 a rule with an id (`@rule:ID`). It names the rule, and only the tests under that
 rule may catch it, by running and failing. `pubtest break --planned` fails when
-one is missed, or when the code it changes has moved on:
+one is missed, when the code it changes has moved on, or when the code or the
+tests changed since the links were made:
 
 ```json
 {
@@ -280,12 +281,17 @@ one is missed, or when the code it changes has moved on:
 ```
 
 The breakages are made in a copy of the source tree, never in the tree itself.
-Before any, the tests must pass on the copy, and fail when the module can't be
+But the broken code does run, with your environment: once a refusal is gone, the
+test of that refusal does what was refused, such as deleting a file outside its
+folder. So run it where nothing can be lost, a container or CI, with no
+credentials.
+
+Before any breakage, the tests must pass on the copy, and fail when the module can't be
 loaded, or the command stops: its answers would mean nothing. A test that
 fails on an edit that changes nothing (one that compares the source with a
-recorded hash) would seem to catch everything, so it is left out. A run that
+recorded hash) would seem to catch everything, so it is left out, and named. A run that
 takes ten times as long as the unbroken one, and at least 20 seconds, counts as
-caught. Rust can't be broken this way yet.
+caught and is counted apart; for a planned breakage it doesn't count. Rust can't be broken this way yet.
 
 ## Developing
 

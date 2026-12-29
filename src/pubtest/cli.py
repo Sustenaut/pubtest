@@ -359,7 +359,11 @@ def _copies(text: str) -> int:
 def breaking(argv: list[str]) -> int:
     """`pubtest break`: exit 1 when a planned breakage was missed, or none could be made."""
     from . import breaks, links  # noqa: PLC0415
-    parser = argparse.ArgumentParser(prog="pubtest break", allow_abbrev=False)
+    parser = argparse.ArgumentParser(
+        prog="pubtest break", allow_abbrev=False,
+        description="Break the code on purpose, in a copy, and list what no linked test notices. The broken code runs: "
+                    "with a refusal gone, its test does what was refused, with this shell's environment. Run it where "
+                    "nothing can be lost, such as a container or CI, with no credentials.")
     what = parser.add_mutually_exclusive_group(required=True)
     what.add_argument("name", nargs="?", help="a module, or one of its functions as MODULE:FUNCTION")
     what.add_argument("--planned", action="store_true", help="the breakages in tests/breaks.json")
@@ -373,16 +377,21 @@ def breaking(argv: list[str]) -> int:
         source = links.read(root)
         record = links.load(args.links or root / "coverage" / "links.json")
         found = breaks.planned(record, source) if args.planned else breaks.made(record, source, args.name)
-        tried = found if args.planned else breaks.sample(found, args.limit)
-        missed = breaks.missed(source, runner(root, "python")[1], tried, args.jobs, strict=args.planned)
+        chosen = found if args.planned else breaks.sample(found, args.limit)
+        tried, left = breaks.attempt(source, runner(root, "python")[1], chosen, args.jobs, strict=args.planned)
     except (breaks.CannotBreak, links.NoLinks) as failed:
         print(f"pubtest break: {failed}", file=sys.stderr)
         return 1
+    missed = [one for one in tried if not one.caught]
+    slow = sum(one.caught and one.slow for one in tried)
     of = f" (of {len(found)} possible)" if len(tried) < len(found) else ""
-    print(f"{len(tried) - len(missed)} of {len(tried)} breakages caught{of}")
+    print(f"{len(tried) - len(missed)} of {len(tried)} breakages caught{of}{f', {slow} by the time limit' if slow else ''}")
     if missed:
         print("missed:")
-        print("\n".join(f"  {breakage.said}{'' if breakage.tests else '  (no test runs it)'}" for breakage in missed))
+        print("\n".join(f"  {one.breakage.said}{f'  ({one.note})' if one.note else ''}" for one in missed))
+    if left:
+        print("left out, since any edit fails them:")
+        print("\n".join(f"  {test}" for test in left))
     return 1 if missed and args.planned else 0
 
 

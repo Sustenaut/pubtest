@@ -13,10 +13,13 @@ unless the rule's own tests catch each one.
 
 A test that fails on any edit at all, such as one that compares the source
 with a recorded hash, would seem to catch everything. So each file is first
-given an edit that changes nothing, and the tests that fail then are left out.
+given an edit that changes nothing, and the tests that fail then are left out
+and named.
 
 Nothing is edited in place: each breakage is made in a copy of the source
-tree, outside it, and the copy is what the tests import.
+tree, outside it, and the copy is what the tests import. But the broken code
+does run, with this process's environment: where a refusal is dropped, the
+test of it does what was refused. So this belongs where nothing can be lost.
 """
 
 from __future__ import annotations
@@ -65,6 +68,16 @@ class Breakage:
     new: str
     said: str
     tests: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Tried:
+    """What came of one breakage."""
+
+    breakage: Breakage
+    caught: bool
+    slow: bool = False  # no test failed before the time limit
+    note: str = ""  # why no test caught it, where that is not the tests' doing
 
 
 def _spans(text: str) -> Iterator[tuple[ast.expr | ast.stmt, str]]:
@@ -156,6 +169,8 @@ def _planned_one(record: dict[str, Any], root: Path, entry: Any, where: str) -> 
     if not isinstance(entry, dict) or set(entry) != FIELDS or not all(isinstance(v, str) for v in entry.values()):
         raise CannotBreak(f"{where}: give exactly {', '.join(sorted(FIELDS))}, each as text")
     path = (root / entry["file"]).resolve()
+    if path.is_relative_to(root / PLANNED.parent):
+        raise CannotBreak(f"{where}: {entry['file']} is one of the tests: break what they test")
     if not path.is_relative_to(root) or not path.is_file():
         raise CannotBreak(f"{where}: there is no {entry['file']} here")
     raw, find = path.read_bytes(), entry["find"].encode()
@@ -190,6 +205,11 @@ def planned(record: dict[str, Any], source: links.Source) -> list[Breakage]:
         raise CannotBreak(f"{PLANNED.as_posix()} is not JSON: {wrong}") from wrong
     if not isinstance(read, dict) or read.get("format") != FORMAT or not isinstance(read.get("breaks"), list):
         raise CannotBreak(f'{PLANNED.as_posix()} must be {{"format": {FORMAT}, "breaks": [...]}}')
+    since = links.changed(source, record)
+    moved = sorted({*since.code, *since.modules, *since.everything} - {PLANNED.as_posix()})
+    if moved:
+        raise CannotBreak(f"{', '.join(moved)} changed since the links were made: "
+                          "trace the suite and run `pubtest links` again")
     return [_planned_one(record, source.root, entry, f"{PLANNED.as_posix()} breaks[{at}]")
             for at, entry in enumerate(read["breaks"])]
 
@@ -197,7 +217,11 @@ def planned(record: dict[str, Any], source: links.Source) -> list[Breakage]:
 def _copy(source: links.Source, into: Path) -> Path:
     """The source tree without its environment and caches, which it borrows."""
     copy = into / source.root.name
-    left = shutil.ignore_patterns(*(links.LEFT - {".git"}), "coverage", "target")
+    everywhere = shutil.ignore_patterns(*(links.LEFT - {".git"}))
+
+    def left(folder: str, names: list[str]) -> set[str]:
+        return everywhere(folder, names) | ({"coverage", "target"} if Path(folder) == source.root else set())
+
     shutil.copytree(source.root, copy, symlinks=True, ignore=left)
     if (source.root / ".venv").is_dir():
         (copy / ".venv").symlink_to(source.root / ".venv", target_is_directory=True)
@@ -229,6 +253,7 @@ class Bench:
         for at in range(jobs):
             self.copies.put(_copy(source, into / str(at)))
         self.limit: float | None = None
+        self.left: set[str] = set()  # the tests that fail on any edit
 
     def run(self, breakage: Breakage) -> int | None:
         """pytest's exit status on the broken copy; None when it never ended."""
@@ -287,26 +312,31 @@ class Bench:
             harmless = HARMLESS if path.suffix == ".py" else "\n"
             touchy = self.failing(Breakage(path, size, size, harmless, "", tuple(sorted(tests[path]))))
             tests[path] -= touchy
+            self.left |= touchy
             if path.suffix == ".py" and tests[path] and self.run(
                     Breakage(path, 0, size, "raise ImportError\n", "", tuple(sorted(tests[path])))) == 0:
                 raise CannotBreak(f"the tests pass without {path.as_posix()}: they load another copy of it")
         return [replace(b, tests=tuple(test for test in b.tests if test in tests[b.path])) for b in breakages]
 
 
-def missed(source: links.Source, suite: Path, breakages: list[Breakage], jobs: int, *, strict: bool) -> list[Breakage]:
-    """The breakages no test caught. A strict one is caught only by a test that
-    ran and failed, not by a suite that couldn't start."""
+def attempt(source: links.Source, suite: Path, breakages: list[Breakage], jobs: int, *,
+            strict: bool) -> tuple[list[Tried], list[str]]:
+    """What came of each breakage, and the tests left out as any edit fails
+    them. A strict one is caught only by a test that ran and failed, not by a
+    suite that couldn't start or never ended."""
     if not any(breakage.tests for breakage in breakages):
-        return breakages
+        return [Tried(breakage, False, note="no test runs it") for breakage in breakages], []
     with tempfile.TemporaryDirectory(prefix="pubtest-break-") as scratch:
         bench = Bench(source, suite, Path(scratch), min(jobs, len(breakages)))
 
-        def slipped(breakage: Breakage) -> bool:
+        def one(asked: Breakage, breakage: Breakage) -> Tried:
             if not breakage.tests:
-                return True
+                return Tried(breakage, False, note="any edit fails its tests" if asked.tests else "no test runs it")
             ended = bench.run(breakage)
-            return ended not in (FAILED, None) if strict else ended == 0
+            if ended is None:
+                return Tried(breakage, not strict, slow=True, note="no test failed before the time limit")
+            return Tried(breakage, ended == FAILED if strict else ended != 0)
 
         ready = bench.ready(breakages)
         with ThreadPoolExecutor(bench.jobs) as pool:
-            return [breakage for breakage, out in zip(ready, pool.map(slipped, ready), strict=True) if out]
+            return list(pool.map(one, breakages, ready)), sorted(bench.left)

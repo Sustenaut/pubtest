@@ -51,7 +51,10 @@ def _suite(root: Path, *plugin: str, fresh: bool = True) -> None:
 def _pubtest(line: str, root: Path) -> str:
     said = io.StringIO()
     with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
-        code = main([*line.split(), "--root", str(root)])
+        try:
+            code = main([*line.split(), "--root", str(root)])
+        except SystemExit as left:
+            code = left.code
     return said.getvalue().rstrip("\n") + (f"\nexit {code}" if code else "")
 
 
@@ -333,6 +336,34 @@ def recorded_hash(pubtest_ctx):
         "    assert prices.label(1)\n"
         "    assert hashlib.sha256(Path(prices.__file__).read_bytes()).hexdigest() == "
         f"{hashlib.sha256(source).hexdigest()!r}\n", encoding="utf-8")
+
+
+@given("the copy has a test of rates:forgotten that rates.py is as it was recorded")
+def recorded_rates(pubtest_ctx):
+    source = (pubtest_ctx.copy / "src" / "linked" / "rates.py").read_bytes()
+    (pubtest_ctx.copy / "tests" / "steps" / "test_recorded.py").write_text(
+        "import hashlib\nfrom pathlib import Path\n\nfrom linked import rates\n\n\ndef test_recorded():\n"
+        "    rates.forgotten()\n"
+        "    assert hashlib.sha256(Path(rates.__file__).read_bytes()).hexdigest() == "
+        f"{hashlib.sha256(source).hexdigest()!r}\n", encoding="utf-8")
+
+
+@given(phrase('the copy\'s package has a folder "{name}" that prices.py imports'))
+def folder(pubtest_ctx, name):
+    package = pubtest_ctx.copy / "src" / "linked"
+    (package / name).mkdir()
+    (package / name / "__init__.py").write_text("", encoding="utf-8")
+    prices = package / "prices.py"
+    prices.write_text(prices.read_text(encoding="utf-8").replace(
+        "from linked import rates", f"from linked import {name}, rates  # noqa: F401"), encoding="utf-8")
+
+
+@given(phrase('the copy\'s tag "{tag}" is now "{other}"'))
+def retagged(pubtest_ctx, tag, other):
+    path = pubtest_ctx.copy / "tests" / "features" / "prices.feature"
+    text = path.read_text(encoding="utf-8")
+    assert text.count(tag) == 1
+    path.write_text(text.replace(tag, other), encoding="utf-8")
 
 
 @given("the copy's tests load the package from where it was first traced")

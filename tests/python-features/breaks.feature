@@ -50,9 +50,9 @@ Feature: Breaking the code to see whether the tests notice
     Scenario: A breakage that never ends is caught
       Given "src/linked/prices.py" has "return f\"{net} euro\"" replaced by "return f\"{net} euro\" if net else any(iter(int, 1))" in the copy
       And the copy's suite is linked again
-      And a broken copy has 5 seconds to answer
+      And a broken copy has 3 seconds to answer
       When I run pubtest "break prices:label"
-      Then the result is "1 of 1 breakages caught"
+      Then the result is "1 of 1 breakages caught, 1 by the time limit"
 
     Scenario: The source tree itself is never edited
       When I run pubtest "break rates"
@@ -67,6 +67,25 @@ Feature: Breaking the code to see whether the tests notice
       And the copy's suite is linked again
       When I run pubtest "break prices:label"
       Then the result includes "0 of 1 breakages caught"
+      And the result includes "left out, since any edit fails them:"
+      And the result includes "steps/test_recorded.py::test_recorded"
+
+    Scenario: A breakage whose every test fails on any edit says so
+      Given "src/linked/rates.py" has "return \"no test runs this\"" replaced by "return not FOOD" in the copy
+      And the copy has a test of rates:forgotten that rates.py is as it was recorded
+      And the copy's suite is linked again
+      When I run pubtest "break rates:forgotten"
+      Then the result includes "not FOOD  ->  (FOOD)  (any edit fails its tests)"
+
+    Scenario: A module folder named coverage is part of the copy
+      Given the copy's package has a folder "coverage" that prices.py imports
+      And the copy's suite is linked again
+      When I run pubtest "break rates:rate"
+      Then the result is "1 of 1 breakages caught"
+
+    Scenario: Whoever asks for help is told the broken code runs
+      When I run pubtest "break --help"
+      Then the result includes "Run it where"
 
     Scenario: Links older than the code
       Given "src/linked/rates.py" has "0.24" replaced by "0.25" in the copy
@@ -117,6 +136,24 @@ Feature: Breaking the code to see whether the tests notice
       When I run pubtest "break --planned"
       Then the result includes "0 of 1 breakages caught"
 
+    Scenario: One that only runs out of time is not caught
+      Given the copy plans the breakage:
+        | rule       | file                | find           | with                                 | why             |
+        | rates.food | src/linked/rates.py | kind == "food" | kind == "food" and any(iter(int, 1)) | It never ends   |
+      And a broken copy has 3 seconds to answer
+      When I run pubtest "break --planned"
+      Then the result includes "rates.food: It never ends  (no test failed before the time limit)"
+      And the result includes "exit 1"
+
+    Scenario: A rule's test that lost its tag since the links were made
+      Given the copy plans the breakage:
+        | rule       | file                | find           | with           | why                           |
+        | rates.food | src/linked/rates.py | kind == "food" | kind == "Food" | The name is compared as typed |
+      And the copy's tag "@rule:rates.food" is now "@rule:rates.gone"
+      When I run pubtest "break --planned"
+      Then the result includes "changed since the links were made: trace the suite and run `pubtest links` again"
+      And the result includes "exit 1"
+
     Scenario Outline: <what> is refused
       Given the copy plans the breakage:
         | rule   | file                | find   | with   | why |
@@ -133,6 +170,13 @@ Feature: Breaking the code to see whether the tests notice
         | What is not Python     | rates.food | rates.py | 0.24        | )    | what it leaves is not Python          |
         | A rule no test is under | rates.gone | rates.py | 0.24       | 0.25 | no test stands under @rule:rates.gone |
         | A file that is not there | rates.food | rats.py | 0.24       | 0.25 | there is no src/linked/rats.py here   |
+
+    Scenario: One that breaks a test
+      Given the copy plans the breakage:
+        | rule       | file                       | find      | with      | why |
+        | rates.food | tests/steps/test_prices.py | == wanted | != wanted | -   |
+      When I run pubtest "break --planned"
+      Then the result includes "tests/steps/test_prices.py is one of the tests: break what they test"
 
     Scenario: With no breakage planned
       When I run pubtest "break --planned"
