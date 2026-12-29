@@ -9,6 +9,8 @@ It gives a suite pubtest's steps (GRAMMAR.md), and:
 - `run(...)`: run a program and capture what it did as a `Completed`;
 - markers for every `@tag` the feature files carry, so `--strict-markers`
   catches a typo without each tag registered by hand;
+- a refusal to start when two scenarios of a feature file have one title, as
+  pytest-bdd would run only the last of them and say nothing;
 - Hypothesis's examples per property from `PUBRULES_FUZZ_RUNS`, which CI sets;
 - record and replay (`pubtest.cassettes`): a cassette per scenario for the
   calls it makes through integrations, when integrations is installed and the
@@ -23,6 +25,7 @@ from __future__ import annotations
 import contextlib
 import importlib
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Callable, Mapping
@@ -143,6 +146,32 @@ def _features(config: pytest.Config) -> Path:
     return base / configured if configured else base
 
 
+_TITLED = re.compile(r"[ \t]*Scenario(?: Outline| Template)?:[ \t]*(.*?)[ \t]*$|[ \t]*Example:[ \t]*(.*?)[ \t]*$", re.MULTILINE)
+
+
+def _same_title(path: Path, text: str) -> list[str]:
+    """The scenarios of a feature file that pytest-bdd would drop, as it keeps
+    them by their title: whatever rules they stand under, only the last runs."""
+    titles = [one or other for one, other in _TITLED.findall(text)]
+    if len(titles) == len(set(titles)):
+        return []  # so far by its lines, some of which may be in a doc string
+    from gherkin.errors import ParserException  # noqa: PLC0415
+    from gherkin.parser import Parser  # noqa: PLC0415
+    try:
+        feature = Parser().parse(text).get("feature") or {}
+    except ParserException:
+        return []  # pytest-bdd says what is wrong with it
+    lines: dict[str, list[int]] = {}
+    waiting = list(feature.get("children", []))
+    while waiting:
+        child = waiting.pop(0)
+        waiting += child.get("rule", {}).get("children", [])
+        if scenario := child.get("scenario"):
+            lines.setdefault(scenario["name"], []).append(scenario["location"]["line"])
+    return [f"{path}: {len(at)} scenarios are titled {title!r} (lines {', '.join(map(str, sorted(at)))}), and "
+            "pytest-bdd runs only the last: give each its own title" for title, at in lines.items() if len(at) > 1]
+
+
 def _hypothesis_runs() -> None:
     """Load a Hypothesis profile running PUBRULES_FUZZ_RUNS examples per
     property, with no deadline: on a shared CI runner timing is noise."""
@@ -182,13 +211,21 @@ def pytest_configure(config: pytest.Config) -> None:
     config.stash[_SETTINGS] = found
     root = _features(config)
     tags: set[str] = set()
+    dropped: list[str] = []
     if root.is_dir():
-        for path in root.rglob("*.feature"):
-            for line in path.read_text(encoding="utf-8").splitlines():
+        for path in sorted(root.rglob("*.feature")):
+            text = path.read_text(encoding="utf-8")
+            within = path.relative_to(root)
+            # Not what a package manager put there, where the features stand beside it.
+            if not any(part.startswith(".") or part == "node_modules" for part in within.parts):
+                dropped += _same_title(within, text)
+            for line in text.splitlines():
                 stripped = line.strip()
                 if stripped.startswith("@"):
                     tags.update(t[1:] for t in stripped.split() if t.startswith("@") and not
                                 t.startswith(NOT_MARKERS))
+    if dropped:
+        raise pytest.UsageError("\n".join(dropped))
     for tag in sorted(tags):
         config.addinivalue_line("markers", f"{tag}: a feature-file tag")
 

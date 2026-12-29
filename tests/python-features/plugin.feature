@@ -45,6 +45,51 @@ Feature: What the plugin gives a suite besides the steps
     Then 1 scenario passes
     And 1 scenario is deselected
 
+  Scenario: Two scenarios with one title stop the suite, as pytest-bdd would run only the last
+    Given a suite whose feature reads:
+      """
+      Feature: twins
+        Rule: one
+          Scenario Outline: <what> holds
+            When I run "false"
+            Then it succeeds
+            Examples:
+              | what |
+              | this |
+
+        Rule: another
+          Scenario: alone
+            When I run "true"
+            Then it succeeds
+
+          Scenario Outline: <what> holds
+            When I run "true"
+            Then it succeeds
+            Examples:
+              | what |
+              | that |
+      """
+    When the suite runs
+    Then the suite does not start, saying:
+      """
+      inner.feature: 2 scenarios are titled '<what> holds' (lines 3, 15), and pytest-bdd runs only the last: give each its own title
+      """
+
+  Scenario: A title that stands in a doc string too is no second scenario
+    Given a suite whose feature reads:
+      """
+      Feature: quoted
+        Scenario: once
+          Given a file "a.feature" holding:
+            ```
+            Scenario: once
+            ```
+          When I run "true"
+          Then it succeeds
+      """
+    When the suite runs
+    Then 1 scenario passes
+
   Scenario: A program under test with no BIN_DIR variable fails clearly instead of testing PATH
     Given a suite whose feature reads:
       """

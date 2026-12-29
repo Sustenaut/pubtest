@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "A suite doesn't start when two scenarios of a feature file have one title, and says which: pytest-bdd keeps them by their title, so only the last one ran and nothing said so"
+}
