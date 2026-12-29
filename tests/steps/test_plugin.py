@@ -3,6 +3,7 @@
 import json
 import re
 
+import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
 scenarios("../tests/python-features/plugin.feature")
@@ -126,6 +127,12 @@ def outcome(inner, count, outcome):
     word = {"passes": "passed", "fails": "failed", "is deselected": "deselected",
             "pass": "passed", "are deselected": "deselected"}[outcome]
     assert re.search(rf"\b{count} {word}\b", inner.stdout.str()), inner.stdout.str()
+
+
+@then("the suite does not start, saying:")
+def does_not_start(inner, docstring):
+    assert inner.ret == pytest.ExitCode.USAGE_ERROR, inner.stdout.str()
+    assert docstring in inner.stderr.str(), inner.stderr.str()
 
 
 @then(parsers.parse('the report shows "{text}"'))

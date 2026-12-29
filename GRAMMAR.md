@@ -34,6 +34,10 @@ Scenario: A check with a value it may not show is refused
   and the programs run. They are all pubtest's, so a check reads the same in
   every repository.
 
+Each scenario of a feature file has a title of its own, whatever rule it stands
+under. pytest-bdd keeps scenarios by their title, so of two with one title it runs
+only the last. pubtest's plugin refuses to start such a suite, and says which.
+
 A scenario has at least one When (pubrules's TEST-04), however many Givens and
 Thens it needs. Its action may be a chain (`When I run … And the file "P"
 changes to: … And I run …`): an edit between two runs is one action. More
