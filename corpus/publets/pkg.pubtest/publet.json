@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubtest 0.9.1 is released as v0.9.1 from commit 66e38b632b968d57528d0534fa18affc35d5cda8.",
+      "content": "pubtest 0.9.2 is released as v0.9.2 from commit 196dea54a2c0092da16b7de3087b537aee933a5f.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubtest",
-            "0.9.1",
+            "0.9.2",
             "",
             "",
-            "v0.9.1",
-            "66e38b632b968d57528d0534fa18affc35d5cda8"
+            "v0.9.2",
+            "196dea54a2c0092da16b7de3087b537aee933a5f"
           ]
         ]
       },
-      "scope": "the published release v0.9.1 of pubtest",
+      "scope": "the published release v0.9.2 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "66e38b632b968d57528d0534fa18affc35d5cda8"
+          "revision": "196dea54a2c0092da16b7de3087b537aee933a5f"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubtest 0.9.1 was released on 2026-12-29 from commit 66e38b632b968d57528d0534fa18affc35d5cda8 with these changes.",
+      "content": "pubtest 0.9.2 was released on 2026-12-30 from commit 196dea54a2c0092da16b7de3087b537aee933a5f with these changes.",
       "data": {
         "columns": [
           {
@@ -57,25 +57,25 @@
         ],
         "rows": [
           [
-            "added",
-            "`pubtest break MODULE` breaks a Python module on purpose, one small breakage at a time, and lists those no linked test catches; `pubtest break --planned` fails unless each breakage in tests/breaks.json is caught by the tests of the rule it names"
+            "security",
+            "Raise locked dependencies to the fleet's advisory floors"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.9.1 of pubtest",
+      "scope": "the published release v0.9.2 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "66e38b632b968d57528d0534fa18affc35d5cda8"
+          "revision": "196dea54a2c0092da16b7de3087b537aee933a5f"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubtest 0.9.1 passed these security checks before release on 2026-12-29.",
+      "content": "pubtest 0.9.2 passed these security checks before release on 2026-12-30.",
       "data": {
         "columns": [
           {
@@ -107,44 +107,44 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52526979453"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52712953197"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "683ea07dc686cd9219db87c9e98c2f12a9907295fa656b35c1350569e65e2ffe"
+            "5ae2ff2848f8eb73ecc3d8c6af01a46335a8a7d730def1aa98607b24e83c2d93"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "66e38b632b968d57528d0534fa18affc35d5cda8"
+            "196dea54a2c0092da16b7de3087b537aee933a5f"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "66e38b632b968d57528d0534fa18affc35d5cda8"
+            "196dea54a2c0092da16b7de3087b537aee933a5f"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.9.1 of pubtest",
+      "scope": "the published release v0.9.2 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "66e38b632b968d57528d0534fa18affc35d5cda8"
+          "revision": "196dea54a2c0092da16b7de3087b537aee933a5f"
         }
       ]
     }
   },
-  "created": "2026-12-29T00:00:00Z",
+  "created": "2026-12-30T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
