@@ -77,7 +77,13 @@ jobs:
             [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && echo "upload=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          # The files builds make (pubrules derived), in the locked environment, so the
+          # wheel carries what the tag's code and pins give.
+          python -m venv .venv
+          tests/install-lock .venv/bin/pip
+          .venv/bin/pubrules derived --write --built
           python -m pip wheel --quiet --no-deps . -w dist
+          unzip -l "dist/$wheel" pubtest/cublets.json >/dev/null || { echo "$wheel lacks pubtest/cublets.json: name it in the package's data"; exit 1; }
           gh release upload "$TAG" "dist/$wheel"
           echo "upload=true" >> "$GITHUB_OUTPUT"
 

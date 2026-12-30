@@ -48,6 +48,10 @@ RUN = "PUBTEST_RUN"
 MODE = "INTEGRATIONS_MODE"
 CASSETTE = "INTEGRATIONS_CASSETTE"
 CASSETTES = "INTEGRATIONS_CASSETTES"
+# What a harness sets for the programs it runs, which a suite run from inside
+# one (pubtest's own) must not inherit.
+HARNESS = (RUN, MODE, CASSETTE, CASSETTES, REPORT,
+           FAULTS, shims.SHARED, ONLY, PLAN, RECORD, RESULTS)
 CHILD = Path(__file__).parent / "_child"
 NEEDS = (0, 20, 0)  # the integrations release the harness is written for: programs in cassettes
 NO_DATA_REPO = "no data repo: `pubtest record --all` creates it"

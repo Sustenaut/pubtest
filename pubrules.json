@@ -35,5 +35,8 @@
   },
   "wheel": {
     "pypi": true
+  },
+  "derived": {
+    "built": true
   }
 }
