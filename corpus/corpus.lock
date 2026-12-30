@@ -3,8 +3,8 @@
   "corpus": {
     "domain": "pub:sha2-256:rmhz5ns26iilc7jsfdqkxrpgqpjlhtvggclhodimsbw4icsetkba",
     "generation": {
-      "cid": "pub:sha2-256:jmxhpkwirntlf7szadx54oy4jmyxrmvlz34ektfmwj5me3ywr35a",
-      "index": 30
+      "cid": "pub:sha2-256:rzqgafdtoxgaqqgvw3igftri7vde5efnza7xkq2fz55dw5fkmybq",
+      "index": 31
     },
     "imports": {},
     "key": "pub:sha2-384:o2nluy3cocrow5uoxse4iitta4mqpr4yfppgirqds2x3fxj6ab7lh2j37z2yzpjhhxg3quoda677i",
@@ -18,9 +18,9 @@
     ]
   },
   "publets": [
-    {"slug": "pkg.pubtest", "kind": "doc", "tag": "PKG-PUBTST-11-2026", "source": "publets/pkg.pubtest", "cid": "pub:sha2-384:vgwskt7hhqyu6yiw2ckc7xx67ea5cmdsv567rjgbbl6qw2tqbomf7nypx7gcip7vje5w6vrhkrx7c", "genesis": "pub:sha2-256:qfx5q4tqlqaz7grqc65sjreirbdpxtmv2vhyp3dnfh3igzjcwyhq", "deps": ["pkg.pubtest#identity", "pkg.pubtest#release", "pkg.pubtest#security"]},
-    {"slug": "pkg.pubtest#identity", "kind": "claim", "source": "publets/pkg.pubtest", "cid": "pub:sha2-384:6ge4o46olpewejahwgwfdrfkuzyneiwetpqwlnbd67cib5beqizzo73aiwlxzxh6b3zbotrwkjkjk", "genesis": "pub:sha2-256:t5alap57dkkmzk7bghp7s2avi6o6q4va2g5vkhbsllbvfnp5qbdq", "deps": []},
-    {"slug": "pkg.pubtest#release", "kind": "claim", "source": "publets/pkg.pubtest", "cid": "pub:sha2-384:ujecddz7umqfay5v7v5mgcain3qcg6x3anhmot3p4gnffolx5eelwkocqexdxuihhxcqbiacngpdu", "genesis": "pub:sha2-256:xrwsay5h7xja5fszs64ox5dm3rqrlx5molgpbupw7hdywyghjdwa", "deps": ["pkg.pubtest#identity"]},
-    {"slug": "pkg.pubtest#security", "kind": "claim", "source": "publets/pkg.pubtest", "cid": "pub:sha2-384:nvagpzlqvarjchv7c374ii2sxigjedaqgqdmqfiyjmx5uhaq2dtphojrmkvtf6m5msuvm3sqiaqyu", "genesis": "pub:sha2-384:ao3mxo7u5uyr3gk7vo5urwspz2an7y4mkofah722zmu7dchcoydci2m7snearzcn3jtnwjezlpv32", "deps": ["pkg.pubtest#identity"]}
+    {"slug": "pkg.pubtest", "kind": "doc", "tag": "PKG-PUBTST-11-2026", "source": "publets/pkg.pubtest", "cid": "pub:sha2-384:qhkltsvxfsqoxymgxh4ve7xredpfavun2vv2cmubcxxsjzh3iv2mwyrvofk6qbrktmzqfvfkee6aq", "genesis": "pub:sha2-256:qfx5q4tqlqaz7grqc65sjreirbdpxtmv2vhyp3dnfh3igzjcwyhq", "deps": ["pkg.pubtest#identity", "pkg.pubtest#release", "pkg.pubtest#security"]},
+    {"slug": "pkg.pubtest#identity", "kind": "claim", "source": "publets/pkg.pubtest", "cid": "pub:sha2-384:x3qumw3dikhopfjxextcntogpza5jfsil6m72xu5l26z32xwnt7nlat5g2qxeto4mzibrjwuyvcpa", "genesis": "pub:sha2-256:t5alap57dkkmzk7bghp7s2avi6o6q4va2g5vkhbsllbvfnp5qbdq", "deps": []},
+    {"slug": "pkg.pubtest#release", "kind": "claim", "source": "publets/pkg.pubtest", "cid": "pub:sha2-384:y67wrcohgmlclzljgjbnqeajo3nkljj5qjum62qwzljt3kknfqksiqcy5pstefpc7ntkeaplseg2w", "genesis": "pub:sha2-256:xrwsay5h7xja5fszs64ox5dm3rqrlx5molgpbupw7hdywyghjdwa", "deps": ["pkg.pubtest#identity"]},
+    {"slug": "pkg.pubtest#security", "kind": "claim", "source": "publets/pkg.pubtest", "cid": "pub:sha2-384:x45skyfmm46t2z35nqqieh3r3se4c6elvgkoy4jtses5jh235n3fld7ee2k4cf5r2c5j6kgjsam5g", "genesis": "pub:sha2-384:ao3mxo7u5uyr3gk7vo5urwspz2an7y4mkofah722zmu7dchcoydci2m7snearzcn3jtnwjezlpv32", "deps": ["pkg.pubtest#identity"]}
   ]
 }
