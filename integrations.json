@@ -30,6 +30,7 @@
         "scripts/go-live.sh",
         "js/cli.js",
         "src/pubtest/cli.py",
+        "src/pubtest/data_repos.py",
         "src/pubtest/record_branch.py",
         "js/shims.js",
         "src/pubtest/shims.py",
@@ -51,6 +52,7 @@
       "plugin": "bitwarden.secrets",
       "paths": [
         "pubrules.json",
+        "pyproject.toml",
         "src/pubtest/record_branch.py"
       ],
       "mode": "required"
@@ -82,7 +84,7 @@
       "reason": "Not moved onto Caller.run yet, when the nightly moved the integrations scan"
     },
     {
-      "path": "src/pubtest/cli.py",
+      "path": "src/pubtest/data_repos.py",
       "program": "git",
       "until": "2026-12-31",
       "reason": "Not moved onto Caller.run yet, when the nightly moved the integrations scan"
