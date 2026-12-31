@@ -1,4 +1,0 @@
-{
-  "category": "security",
-  "change": "Move glob, used by the coverage tool, to 15.0.17, past its advisories"
-}

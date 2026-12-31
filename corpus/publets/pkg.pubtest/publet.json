@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubtest 0.9.2 is released as v0.9.2 from commit 196dea54a2c0092da16b7de3087b537aee933a5f.",
+      "content": "pubtest 0.9.3 is released as v0.9.3 from commit c9098c6bb8063e043140b682c606fcaf8bb9ce10.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubtest",
-            "0.9.2",
+            "0.9.3",
             "",
             "",
-            "v0.9.2",
-            "196dea54a2c0092da16b7de3087b537aee933a5f"
+            "v0.9.3",
+            "c9098c6bb8063e043140b682c606fcaf8bb9ce10"
           ]
         ]
       },
-      "scope": "the published release v0.9.2 of pubtest",
+      "scope": "the published release v0.9.3 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "196dea54a2c0092da16b7de3087b537aee933a5f"
+          "revision": "c9098c6bb8063e043140b682c606fcaf8bb9ce10"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubtest 0.9.2 was released on 2026-12-30 from commit 196dea54a2c0092da16b7de3087b537aee933a5f with these changes.",
+      "content": "pubtest 0.9.3 was released on 2026-12-31 from commit c9098c6bb8063e043140b682c606fcaf8bb9ce10 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,24 +58,24 @@
         "rows": [
           [
             "security",
-            "Raise locked dependencies to the fleet's advisory floors"
+            "Move glob, used by the coverage tool, to 15.0.17, past its advisories"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.9.2 of pubtest",
+      "scope": "the published release v0.9.3 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "196dea54a2c0092da16b7de3087b537aee933a5f"
+          "revision": "c9098c6bb8063e043140b682c606fcaf8bb9ce10"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubtest 0.9.2 passed these security checks before release on 2026-12-30.",
+      "content": "pubtest 0.9.3 passed these security checks before release on 2026-12-31.",
       "data": {
         "columns": [
           {
@@ -107,44 +107,44 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52712953197"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52918819943"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "5ae2ff2848f8eb73ecc3d8c6af01a46335a8a7d730def1aa98607b24e83c2d93"
+            "a89e42be74b18b13dd06c4f57d0e5d612de556ea05ffb22f7f7849f504898eed"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "196dea54a2c0092da16b7de3087b537aee933a5f"
+            "c9098c6bb8063e043140b682c606fcaf8bb9ce10"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "196dea54a2c0092da16b7de3087b537aee933a5f"
+            "c9098c6bb8063e043140b682c606fcaf8bb9ce10"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.9.2 of pubtest",
+      "scope": "the published release v0.9.3 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "196dea54a2c0092da16b7de3087b537aee933a5f"
+          "revision": "c9098c6bb8063e043140b682c606fcaf8bb9ce10"
         }
       ]
     }
   },
-  "created": "2026-12-30T00:00:00Z",
+  "created": "2026-12-31T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
