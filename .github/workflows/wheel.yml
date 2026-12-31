@@ -81,6 +81,7 @@ jobs:
           # wheel carries what the tag's code and pins give.
           python -m venv .venv
           tests/install-lock .venv/bin/pip
+          [ -x .venv/bin/pubrules ] || .venv/bin/pip install --quiet --no-deps -e .  # pubrules' own lock has no pubrules
           .venv/bin/pubrules derived --write --built
           python -m pip wheel --quiet --no-deps . -w dist
           unzip -l "dist/$wheel" pubtest/cublets.json >/dev/null || { echo "$wheel lacks pubtest/cublets.json: name it in the package's data"; exit 1; }
