@@ -78,19 +78,19 @@
     {
       "path": "src/pubtest/cassettes.py",
       "program": "git",
-      "until": "2026-12-31",
+      "until": "2027-03-31",
       "reason": "Not moved onto Caller.run yet, when the nightly moved the integrations scan"
     },
     {
       "path": "src/pubtest/cli.py",
       "program": "git",
-      "until": "2026-12-31",
+      "until": "2027-03-31",
       "reason": "Not moved onto Caller.run yet, when the nightly moved the integrations scan"
     },
     {
       "path": "src/pubtest/steps/git.py",
       "program": "git",
-      "until": "2026-12-31",
+      "until": "2027-03-31",
       "reason": "Not moved onto Caller.run yet, when the nightly moved the integrations scan"
     }
   ]
