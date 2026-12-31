@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubtest 0.9.3 is released as v0.9.3 from commit c9098c6bb8063e043140b682c606fcaf8bb9ce10.",
+      "content": "pubtest 0.9.4 is released as v0.9.4 from commit a54c70dbc905b1aad13cf5b1ab29ee2c47685a83.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubtest",
-            "0.9.3",
+            "0.9.4",
             "",
             "",
-            "v0.9.3",
-            "c9098c6bb8063e043140b682c606fcaf8bb9ce10"
+            "v0.9.4",
+            "a54c70dbc905b1aad13cf5b1ab29ee2c47685a83"
           ]
         ]
       },
-      "scope": "the published release v0.9.3 of pubtest",
+      "scope": "the published release v0.9.4 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "c9098c6bb8063e043140b682c606fcaf8bb9ce10"
+          "revision": "a54c70dbc905b1aad13cf5b1ab29ee2c47685a83"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubtest 0.9.3 was released on 2026-12-31 from commit c9098c6bb8063e043140b682c606fcaf8bb9ce10 with these changes.",
+      "content": "pubtest 0.9.4 was released on 2026-12-31 from commit a54c70dbc905b1aad13cf5b1ab29ee2c47685a83 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,25 +57,25 @@
         ],
         "rows": [
           [
-            "security",
-            "Move glob, used by the coverage tool, to 15.0.17, past its advisories"
+            "added",
+            "The Python package ships `cublets.json`, pubdep's record of its modules: what each one uses, starts and promises, so a release makes only those wait who use what changed. The wheel's build makes it"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.9.3 of pubtest",
+      "scope": "the published release v0.9.4 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "c9098c6bb8063e043140b682c606fcaf8bb9ce10"
+          "revision": "a54c70dbc905b1aad13cf5b1ab29ee2c47685a83"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubtest 0.9.3 passed these security checks before release on 2026-12-31.",
+      "content": "pubtest 0.9.4 passed these security checks before release on 2026-12-31.",
       "data": {
         "columns": [
           {
@@ -107,39 +107,39 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52918819943"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52941518800"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "a89e42be74b18b13dd06c4f57d0e5d612de556ea05ffb22f7f7849f504898eed"
+            "b80b40d8cf96f3516cdebe0d9cd3a4906955f631863b0998b6167edb6bd25cb6"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "c9098c6bb8063e043140b682c606fcaf8bb9ce10"
+            "a54c70dbc905b1aad13cf5b1ab29ee2c47685a83"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "c9098c6bb8063e043140b682c606fcaf8bb9ce10"
+            "a54c70dbc905b1aad13cf5b1ab29ee2c47685a83"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.9.3 of pubtest",
+      "scope": "the published release v0.9.4 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "c9098c6bb8063e043140b682c606fcaf8bb9ce10"
+          "revision": "a54c70dbc905b1aad13cf5b1ab29ee2c47685a83"
         }
       ]
     }
