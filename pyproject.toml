@@ -33,7 +33,23 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 # What a program a scenario runs loads, to report the recorded calls it used.
-pubtest = ["_child/*.py", "_child/*.mjs"]
+# cublets.json is the record of its cublets, which the wheel's build makes.
+pubtest = ["_child/*.py", "_child/*.mjs", "cublets.json"]
+
+# Every module is a cublet, and `pubdep cublets` makes their record (README, "Its cublets").
+[tool.pubdep]
+tier = 1
+package = "pubtest"
+
+# The programs a cublet starts where its code doesn't name them in the call.
+[tool.pubdep.cublets]
+data_repos = {programs = ["gh"]}
+record_branch = {programs = ["bws", "uv"]}
+rust = {programs = ["llvm-cov", "llvm-profdata", "rustc"]}
+"steps.models" = {programs = ["quint"]}
+# The repository's own suite, and whatever program a scenario names.
+cli = {programs = []}
+plugin = {programs = []}
 
 [tool.coverage.run]
 # The package, not a directory named pubtest: a scenario's scratch directory

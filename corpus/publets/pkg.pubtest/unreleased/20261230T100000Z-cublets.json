@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "The Python package ships `cublets.json`, pubdep's record of its modules: what each one uses, starts and promises, so a release makes only those wait who use what changed. The wheel's build makes it"
+}

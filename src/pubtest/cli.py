@@ -31,20 +31,9 @@ from pathlib import Path
 from typing import Any
 
 from . import cassettes, shims
+from .cassettes import HARNESS
 from .core import repository
-
-# What a harness sets for the programs it runs, which a suite run from inside
-# one (pubtest's own) must not inherit.
-HARNESS = (cassettes.RUN, cassettes.MODE, cassettes.CASSETTE, cassettes.CASSETTES, cassettes.REPORT,
-           cassettes.FAULTS, shims.SHARED, cassettes.ONLY, cassettes.PLAN, cassettes.RECORD, cassettes.RESULTS)
-
-README = """# {name}
-
-The recorded answers {repo}'s tests replay: one cassette per scenario under
-`integrations/cassettes/`, in integrations' `integrations.cassette/1` format,
-written by `pubtest record` in {repo}. Private: a recording holds no secret,
-but it does hold what the services answered.
-"""
+from .data_repos import create_command, create_data_repo
 
 
 def _fail(message: str, code: int = 2) -> int:
@@ -100,7 +89,7 @@ def data_repo(found: cassettes.Settings, create: bool) -> int:
         found.cassettes.mkdir(parents=True, exist_ok=True)
         return 0
     owner = _owner(found.root) or "OWNER"
-    command = _create(owner, found.root.name, found.data_repo)
+    command = create_command(owner, found.root.name, found.data_repo)
     if not create:
         print(f"{cassettes.NO_DATA_REPO.split(':')[0]} at {found.data_repo}. Create it, private and beside "
               f"this repository, with:\n\n  (cd {found.root.parent} && {' '.join(_quoted(command))})\n\n"
@@ -108,31 +97,6 @@ def data_repo(found: cassettes.Settings, create: bool) -> int:
               "pubrules.json and integrations.json.", file=sys.stderr)
         return 1
     return create_data_repo(owner, found.root.name, found.data_repo, found.cassettes)
-
-
-def _create(owner: str, repo: str, data: Path) -> list[str]:
-    return ["gh", "repo", "create", f"{owner}/{data.name}", "--private", "--clone",
-            "--description", f"The recorded answers {repo}'s tests replay"]
-
-
-def create_data_repo(owner: str, repo: str, data: Path, where: Path, env: dict[str, str] | None = None) -> int:
-    """Make `repo`'s private data repository with gh, cloned at `data`, and push its
-    first commit; `where` is its cassettes directory."""
-    done = subprocess.run(_create(owner, repo, data), cwd=data.parent, env=env, check=False)
-    if done.returncode != 0 or not data.is_dir():
-        return _fail("gh repo create failed", done.returncode or 1)
-    (data / "README.md").write_text(README.format(name=data.name, repo=repo), encoding="utf-8")
-    (data / "pubrules.json").write_text(json.dumps({"kind": "content"}, indent=2) + "\n", encoding="utf-8")
-    (data / "integrations.json").write_text(json.dumps(
-        {"uses": [], "exclude": [{"path": "**", "reason": "Recorded answers, not code"}]}, indent=2) + "\n",
-        encoding="utf-8")
-    where.mkdir(parents=True, exist_ok=True)
-    (where / ".gitkeep").write_text("", encoding="utf-8")
-    for args in (["add", "-A"], ["commit", "-q", "-m", "Start the data repository"], ["push", "-q", "-u", "origin",
-                                                                                         "HEAD"]):
-        if subprocess.run(["git", *args], cwd=data, env=env, check=False).returncode != 0:
-            return _fail(f"git {' '.join(args)} failed in {data}", 1)
-    return 0
 
 
 def _quoted(words: list[str]) -> list[str]:

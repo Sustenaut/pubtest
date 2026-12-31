@@ -42,7 +42,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import cassettes
-from .cli import HARNESS, create_data_repo
+from .cassettes import HARNESS
+from .data_repos import create_data_repo
 from .leaks import Deny, scan
 from .shims import OTHER_TOKENS
 

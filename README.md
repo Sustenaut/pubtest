@@ -293,6 +293,14 @@ recorded hash) would seem to catch everything, so it is left out, and named. A r
 takes ten times as long as the unbroken one, and at least 20 seconds, counts as
 caught and is counted apart; for a planned breakage it doesn't count. Rust can't be broken this way yet.
 
+## Its cublets
+
+pubtest's wheel holds `pubtest/cublets.json`, [pubdep](https://github.com/Sustenaut/pubdep)'s
+record of its modules: what each one uses, starts and promises. With it, a release of
+pubtest makes only those wait who use a module that changed. The wheel's build and CI make
+the record and git ignores it, so it never conflicts on a merge. `make venv` makes it in a
+checkout.
+
 ## Developing
 
 ```sh

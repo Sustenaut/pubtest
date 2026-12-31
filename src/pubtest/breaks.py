@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Any
 
 from . import cassettes, links
-from .cli import HARNESS
+from .cassettes import HARNESS
 
 FORMAT = 1
 PLANNED = Path("tests") / "breaks.json"
