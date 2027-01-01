@@ -41,8 +41,10 @@ pubtest = ["_child/*.py", "_child/*.mjs", "cublets.json"]
 tier = 1
 package = "pubtest"
 
-# The programs a cublet starts where its code doesn't name them in the call.
+# The programs a cublet starts where its code doesn't name them in the call, and the
+# files it hands them (`data`), which count as its code.
 [tool.pubdep.cublets]
+cassettes = {data = ["src/pubtest/_child/*"]}
 data_repos = {programs = ["gh"]}
 record_branch = {programs = ["bws", "uv"]}
 rust = {programs = ["llvm-cov", "llvm-profdata", "rustc"]}

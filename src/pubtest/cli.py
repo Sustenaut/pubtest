@@ -30,7 +30,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from . import cassettes, shims
+from . import cassettes
 from .cassettes import HARNESS
 from .core import repository
 from .data_repos import create_command, create_data_repo
