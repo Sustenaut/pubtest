@@ -20,21 +20,26 @@ BASIC = ("sh", "bash", "env", "cat", "echo", "printf", "mkdir", "rm", "cp", "mv"
          "sleep", "true", "false", "test", "touch", "readlink", "realpath", "id", "uname")
 
 # A stand-in that answers in turn: the first answer whose args match, of
-# those not yet given, else the last that matches.
+# those not yet given, else the last that matches. A run takes an answer by
+# making that answer's file in `given`, which only one run can, so runs at the
+# same time each take their own.
 TURNS = '''#!{python}
-import json, re, sys
+import json, os, re, sys
 with open({log!r}, "a", encoding="utf-8") as log:
     log.write(json.dumps({{"name": {name!r}, "args": sys.argv[1:]}}) + "\\n")
 with open({answers!r}, encoding="utf-8") as f:
     answers = json.load(f)
 args = " ".join(sys.argv[1:])
-matching = [a for a in answers if re.fullmatch(".*".join(map(re.escape, a["args"].split("*"))), args, re.S)]
-fresh = [a for a in matching if not a.get("given")]
+matching = [(n, a) for n, a in enumerate(answers)
+            if re.fullmatch(".*".join(map(re.escape, a["args"].split("*"))), args, re.S)]
+def take(n):
+    try:
+        os.close(os.open(os.path.join({given!r}, str(n)), os.O_CREAT | os.O_EXCL))
+    except FileExistsError:
+        return False
+    return True
 none = {{"exit": 127, "stdout": "", "stderr": {name!r} + ": no answer for " + args + "\\n"}}
-answer = fresh[0] if fresh else (matching[-1] if matching else none)
-answer["given"] = True
-with open({answers!r}, "w", encoding="utf-8") as f:
-    json.dump(answers, f)
+answer = next((a for n, a in matching if take(n)), matching[-1][1] if matching else none)
 sys.stdout.write(answer.get("stdout", ""))
 sys.stderr.write(answer.get("stderr", ""))
 sys.exit(int(answer.get("exit", 0)))
@@ -72,9 +77,12 @@ class Standins:
     def add_turns(self, name: str, answers: list[dict]) -> None:
         store = self.bin.parent / f"{name}.answers.json"
         store.write_text(json.dumps(answers), encoding="utf-8")
+        given = self.bin.parent / f"{name}.given"
+        shutil.rmtree(given, ignore_errors=True)
+        given.mkdir()
         path = self.bin / name
-        path.write_text(TURNS.format(python=sys.executable, log=str(self.log), name=name, answers=str(store)),
-                        encoding="utf-8")
+        path.write_text(TURNS.format(python=sys.executable, log=str(self.log), name=name, answers=str(store),
+                                     given=str(given)), encoding="utf-8")
         path.chmod(0o755)
 
     def remove(self, name: str) -> None:

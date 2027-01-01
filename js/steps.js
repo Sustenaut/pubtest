@@ -116,14 +116,23 @@ ${body}
   addTurns(name, answers) {
     const store = path.join(this.bin, "..", `${name}.answers.json`);
     fs.writeFileSync(store, JSON.stringify(answers));
+    // A run takes an answer by making that answer's file here, which only one run can, so runs
+    // at the same time each take their own.
+    const given = path.join(this.bin, "..", `${name}.given`);
+    fs.rmSync(given, { recursive: true, force: true });
+    fs.mkdirSync(given);
     this.script(name, `const answers = JSON.parse(fs.readFileSync(${JSON.stringify(store)}, "utf8"));
 const args = process.argv.slice(2).join(" ");
 const matches = (p) => new RegExp("^" + p.split("*").map((s) => s.replace(/[.+?^\${}()|[\\]\\\\]/g, "\\\\$&")).join(".*") + "$").test(args);
-const matching = answers.filter((a) => matches(a.args));
-const fresh = matching.filter((a) => !a.given);
-const answer = fresh[0] ?? matching.at(-1) ?? { exit: 127, stderr: ${JSON.stringify(name)} + ": no answer for " + args + "\\n" };
-answer.given = true;
-fs.writeFileSync(${JSON.stringify(store)}, JSON.stringify(answers));
+const take = (n) => {
+  try { fs.closeSync(fs.openSync(${JSON.stringify(given)} + "/" + n, "wx")); } catch (e) {
+    if (e.code === "EEXIST") return false;
+    throw e;
+  }
+  return true;
+};
+const matching = [...answers.entries()].filter(([, a]) => matches(a.args));
+const answer = matching.find(([n]) => take(n))?.[1] ?? matching.at(-1)?.[1] ?? { exit: 127, stderr: ${JSON.stringify(name)} + ": no answer for " + args + "\\n" };
 process.stdout.write(answer.stdout ?? ""); process.stderr.write(answer.stderr ?? ""); process.exitCode = Number(answer.exit ?? 0);`);
   }
   remove(name) {

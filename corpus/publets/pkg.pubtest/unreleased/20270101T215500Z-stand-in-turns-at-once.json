@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "A stand-in that answers in turn gives each answer once when it runs several times at the same time; before, such a run could fail with a JSON error, or two could get the same answer"
+}
