@@ -114,7 +114,6 @@ def rust_traced(built) -> Path:
 def _recorded(root: Path) -> None:
     """Run the package's suite with pubtest.record, and no coverage of its own;
     a run of this suite measures it, and the programs it starts, still."""
-    shutil.rmtree(root / "coverage", ignore_errors=True)
     environment = {name: value for name, value in os.environ.items()
                    if not name.startswith(("PYTEST_", "PUBTEST_RECORDER"))} | {"PYTHONPATH": str(root / "src")}
     done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "pubtest.record"],
