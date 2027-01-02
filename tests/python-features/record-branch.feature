@@ -168,7 +168,7 @@ Feature: Recording a branch, from any checkout of its repository
         """
       And the Python suite has none of the scenarios
       When I run "pubtest record-branch feat/x"
-      Then the exit code is 5
+      Then the exit code is 1
       And stderr mentions "the recording failed (exit 5); nothing was pushed"
       And GitHub has no recording "f/one.json"
 
@@ -465,15 +465,36 @@ Feature: Recording a branch, from any checkout of its repository
       And stderr mentions "the recording failed (exit 1), and no scenario said it did; nothing was pushed"
       And GitHub has no recording "f/one.json"
 
+  Rule: A dry run records and pushes nothing
+
+    Scenario: What a recording would do
+      When I run "pubtest record-branch feat/x --dry-run"
+      Then it succeeds
+      And it prints "Would record every scenario of feat/x, check the recordings, and ask before pushing them"
+      And it prints "Would first clone"
+      And the suite was not run
+      And GitHub has no recording "f/one.json"
+
+    Scenario: With --no-input it records nothing either, since it would have to ask
+      When I run "pubtest record-branch feat/x --no-input"
+      Then the exit code is 77
+      And stderr mentions "record-branch always asks before it pushes, so it can't run with --no-input"
+      And the suite was not run
+
+    Scenario: A dry run asks nothing, so it takes --no-input
+      When I run "pubtest record-branch feat/x --no-input --dry-run"
+      Then it succeeds
+      And it prints "Would record every scenario of feat/x"
+
   Rule: A failed or stopped recording pushes nothing
 
-    Scenario Outline: A recording that fails keeps its exit status and its output
+    Scenario Outline: A recording that fails says its exit status, and keeps its output
       Given the recording <fails>
       When I run "pubtest record-branch feat/x" with the input:
         """
         y
         """
-      Then the exit code is <code>
+      Then the exit code is 1
       And stderr mentions "the recording failed (exit <code>); nothing was pushed"
       And GitHub has no recording "f/one.json"
       And only its owner can read ".git/pubtest/record.log", which holds "<log>"
@@ -710,7 +731,7 @@ Feature: Recording a branch, from any checkout of its repository
         | feat/x --scenario=-h              | --scenario takes             |
         | feat/x --scenario ' --all'        | --scenario takes             |
         | feat/x --scenario ''              | --scenario takes             |
-        | feat/x --yes                      | unrecognized arguments: --yes |
+        | feat/x --yes                      | a person says whether these recordings are pushed |
         | --push-only --env x               | --push-only records nothing  |
         | --push-only --scenario x          | --push-only records nothing  |
         | --push-only --failed              | --push-only records nothing  |

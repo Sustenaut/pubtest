@@ -50,13 +50,14 @@ def _suite(root: Path, *plugin: str, fresh: bool = True) -> None:
 
 
 def _pubtest(line: str, root: Path) -> str:
-    said = io.StringIO()
-    with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+    """What it printed, or, when that is nothing, what it said on stderr."""
+    said, aside = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(said), contextlib.redirect_stderr(aside):
         try:
             code = main([*line.split(), "--root", str(root)])
         except SystemExit as left:
             code = left.code
-    return said.getvalue().rstrip("\n") + (f"\nexit {code}" if code else "")
+    return (said.getvalue() or aside.getvalue()).rstrip("\n") + (f"\nexit {code}" if code else "")
 
 
 def _traced(root: Path, *, fresh: bool = True) -> None:

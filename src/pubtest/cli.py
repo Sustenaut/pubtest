@@ -1,22 +1,11 @@
-"""`pubtest record`: record the cassettes of a suite's scenarios (GRAMMAR.md,
-"Record and replay").
+"""pubtest's command line, built with pubcli: `pubtest --help` lists the commands, and
+`pubtest --describe` says what each takes, writes and is for.
 
-    pubtest record --all                 every scenario
-    pubtest record --changed             the scenarios whose cassette is out of date
-    pubtest record "FILE: TITLE" ...     these scenarios
-    pubtest record --rename OLD NEW      move a scenario's cassette to its new name
-    pubtest record-branch BRANCH         record a branch, check, ask, push (record_branch.py)
-    pubtest cassettes --written          the cassettes written by hand, unproven against GitHub
-    pubtest links                        link each function to the tests that ran it (links.py)
-    pubtest explain MODULE[:FUNCTION]    what imports it, and the tests that run it
-    pubtest tests [--args]               the tests to run for what changed since the links
-    pubtest break MODULE[:FUNCTION]      break it on purpose, and list what no test noticed (breaks.py)
-    pubtest break --planned              the breakages in tests/breaks.json, which its rules' tests must catch
-
-It runs the repository's suite with PUBTEST_RECORD=1: pytest-bdd for a Python
-repository, cucumber-js for a Node one (pubrules.json's ci.language, else this
-program's own). The same command is in the npm package; record-branch is here only,
-to run before the repository is installed.
+`record` runs the repository's suite with PUBTEST_RECORD=1 (GRAMMAR.md, "Record and
+replay"): pytest-bdd for a Python repository, cucumber-js for a Node one
+(pubrules.json's ci.language, else this program's own). The npm package has `record`
+and `cassettes` too; record-branch is here only, to run before the repository is
+installed.
 """
 
 from __future__ import annotations
@@ -27,18 +16,34 @@ import os
 import subprocess
 import sys
 import tempfile
+from importlib import metadata
 from pathlib import Path
 from typing import Any
+
+from pubcli import ConfigError, Context, Exit, No, NoInput, Program, UsageError
 
 from . import cassettes
 from .cassettes import HARNESS
 from .core import repository
 from .data_repos import create_command, create_data_repo
 
+# Who a command is for (pubcli's RULES.md, CLI-02). What records uses a person's GitHub or
+# Bitwarden token and makes test repositories, so it is never an LLM's.
+ANYONE, PERSON = ("person", "llm"), ("person",)
 
-def _fail(message: str, code: int = 2) -> int:
-    print(f"pubtest record: {message}", file=sys.stderr)
-    return code
+
+def _version() -> str:
+    try:
+        return metadata.version("pubtestrules")
+    except metadata.PackageNotFoundError:  # run from the source tree
+        return "0"
+
+
+program = Program(
+    "pubtest", _version(),
+    summary="Record what a suite's outside calls answer, and link its tests to the code they run.",
+    examples=["pubtest record --changed", "pubtest tests"],
+    docs="https://github.com/Sustenaut/pubtest#readme", issues="https://github.com/Sustenaut/pubtest/issues")
 
 
 def _env() -> dict[str, str]:
@@ -80,23 +85,29 @@ def _owner(root: Path) -> str | None:
     return path[-2] if len(path) >= 2 else None
 
 
-def data_repo(found: cassettes.Settings, create: bool) -> int:
+def data_repo(ctx: Context, found: cassettes.Settings, create: bool) -> bool:
     """Make sure the cassettes directory is there: a directory of the repository's
-    own is made; a missing data repository is created with gh only when asked."""
+    own is made; a missing data repository is created with gh only when asked. False
+    when --dry-run stops before creating it."""
     if found.cassettes.is_dir():
-        return 0
+        return True
     if found.data_repo is None or found.data_repo.is_dir():
-        found.cassettes.mkdir(parents=True, exist_ok=True)
-        return 0
+        if not ctx.dry_run:
+            found.cassettes.mkdir(parents=True, exist_ok=True)
+        return True
     owner = _owner(found.root) or "OWNER"
     command = create_command(owner, found.root.name, found.data_repo)
     if not create:
-        print(f"{cassettes.NO_DATA_REPO.split(':')[0]} at {found.data_repo}. Create it, private and beside "
+        raise No(f"{cassettes.NO_DATA_REPO.split(':')[0]} at {found.data_repo}. Create it, private and beside "
               f"this repository, with:\n\n  (cd {found.root.parent} && {' '.join(_quoted(command))})\n\n"
               "or run pubtest record again with --create-data-repo, which runs that and commits its README, "
-              "pubrules.json and integrations.json.", file=sys.stderr)
-        return 1
-    return create_data_repo(owner, found.root.name, found.data_repo, found.cassettes)
+              "pubrules.json and integrations.json.")
+    ctx.info(f"would run: {' '.join(_quoted(command))}")
+    if not ctx.confirm(f"Create the private repository {owner}/{found.data_repo.name}?"):
+        return False
+    if create_data_repo(owner, found.root.name, found.data_repo, found.cassettes):
+        raise Exit(1)  # it said what failed
+    return True
 
 
 def _quoted(words: list[str]) -> list[str]:
@@ -125,20 +136,24 @@ def _find(found: cassettes.Settings, selector: str) -> cassettes.Scenario:
     return hits[0]
 
 
-def rename(found: cassettes.Settings, old: str, new: str) -> int:
+def rename(ctx: Context, found: cassettes.Settings, old: str, new: str) -> None:
     try:
         before = _find(found, old)
         after = cassettes.parse(new, before.feature)
     except (LookupError, ValueError) as e:
-        return _fail(str(e))
+        raise UsageError(str(e)) from None
     source, target = cassettes.path_for(before, found), cassettes.path_for(after, found)
     if not source.is_file():
-        return _fail(f"{before.id} has no cassette: there is no {source}")
+        raise UsageError(f"{before.id} has no cassette: there is no {source}")
     if target.exists():
-        return _fail(f"{after.id} has a cassette already: {target}")
+        raise UsageError(f"{after.id} has a cassette already: {target}")
     root = found.cassettes.resolve()
     if not target.resolve().is_relative_to(root):
-        return _fail(f"{target} is outside the cassettes directory {root}")
+        raise UsageError(f"{target} is outside the cassettes directory {root}")
+    moved = f"{source.relative_to(root)} -> {target.relative_to(root)}"
+    if ctx.dry_run:
+        print(f"would move {moved}")
+        return
     data = json.loads(source.read_text(encoding="utf-8"))
     data["scenario"] = after.id
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -147,8 +162,7 @@ def rename(found: cassettes.Settings, old: str, new: str) -> int:
     for directory in (source.parent, source.parent.parent):
         if directory != root and directory.is_dir() and not any(directory.iterdir()):
             directory.rmdir()
-    print(f"{source.relative_to(root)} -> {target.relative_to(root)}")
-    return 0
+    print(moved)
 
 
 def changed(command: list[str], where: Path) -> list[str] | None:
@@ -172,37 +186,38 @@ def changed(command: list[str], where: Path) -> list[str] | None:
     return list(found)
 
 
-def record(argv: list[str] | None = None, own: str = "python") -> int:
-    parser = argparse.ArgumentParser(prog="pubtest record", description="Record the cassettes of a suite's scenarios.")
-    which = parser.add_mutually_exclusive_group()
-    which.add_argument("--all", action="store_true", help="every scenario")
-    which.add_argument("--changed", action="store_true", help="the scenarios whose cassette is out of date")
-    parser.add_argument("--rename", nargs=2, metavar=("OLD", "NEW"), help="move OLD's cassette to NEW")
-    parser.add_argument("--create-data-repo", action="store_true", help="create the data repository with gh")
-    parser.add_argument("scenarios", nargs="*", metavar="SCENARIO", help='"FILE.feature: TITLE[ #ROW]"')
-    args = parser.parse_args(argv)
+@program.command(
+    "record", help="Record the cassettes of a suite's scenarios, from the real services.",
+    writes="remote", audience=PERSON,
+    examples=["pubtest record --all", "pubtest record --changed", 'pubtest record "FILE.feature: TITLE"',
+              "pubtest record --rename OLD NEW"])
+def record(ctx: Context) -> None:
+    args = ctx.args
     root = repository()
     found = cassettes.settings(root, _env())
     if args.rename:
         if args.all or args.changed or args.scenarios:
-            return _fail("--rename moves one cassette, and records nothing")
-        return rename(found, *args.rename)
+            raise UsageError("--rename moves one cassette, and records nothing")
+        rename(ctx, found, *args.rename)
+        return
     if not (args.all or args.changed or args.scenarios):
-        return _fail("say which: --all, --changed, or the scenarios")
-    if args.all and args.scenarios or args.changed and args.scenarios:
-        return _fail("--all and --changed take no scenarios")
-    made = data_repo(found, args.create_data_repo)
-    if made:
-        return made
-    command, where = runner(root, _language(root, own))
+        raise UsageError("say which: --all, --changed, or the scenarios")
+    if (args.all or args.changed) and args.scenarios:
+        raise UsageError("--all and --changed take no scenarios")
+    if not data_repo(ctx, found, args.create_data_repo):
+        return
+    command, where = runner(root, _language(root, "python"))
     chosen: list[str] | None = None if args.all else list(args.scenarios)
     if args.changed:
         chosen = changed(command, where)
         if chosen is None:
-            return _fail("the suite said nothing about its scenarios: is pubtest's harness on in it?", 1)
+            raise No("the suite said nothing about its scenarios: is pubtest's harness on in it?")
         if not chosen:
             print("no scenario's cassette is out of date", flush=True)
-            return 0
+            return
+    if ctx.dry_run:
+        print("would record every scenario" if chosen is None else "\n".join(f"would record {s}" for s in chosen))
+        return
     env = _env()
     env[cassettes.RECORD] = "1"
     if chosen is not None:
@@ -216,8 +231,27 @@ def record(argv: list[str] | None = None, own: str = "python") -> int:
     done = subprocess.run(command, cwd=where, env=env, check=False)
     after = _stamps(found.cassettes)
     for path in sorted(p for p, stamp in after.items() if before.get(p) != stamp):
-        print(f"recorded {path.relative_to(found.cassettes)}")
-    return done.returncode
+        print(f"recorded {path.relative_to(found.cassettes)}", flush=True)
+    _ended(done.returncode)
+
+
+def _ended(code: int) -> None:
+    """The suite's exit code as one of pubcli's: record-branch reads 1 (scenarios failed,
+    which the suite said) and 66 (no scenario ran, pytest's 5) apart from any other."""
+    if code == 1:
+        raise Exit(1)
+    if code == 5:
+        raise NoInput("the suite ran no scenario: none is recorded")
+    if code:
+        raise ConfigError(f"the suite did not run (exit {code}), above")
+
+
+_which = record.exclusive()
+_which.option("--all", action="store_true", help="every scenario")
+_which.option("--changed", action="store_true", help="the scenarios whose cassette is out of date")
+record.option("--rename", nargs=2, metavar=("OLD", "NEW"), help="move OLD's cassette to NEW, and record nothing")
+record.option("--create-data-repo", action="store_true", help="create the data repository with gh")
+record.operand("scenarios", metavar="SCENARIO", optional=True, many=True, help='"FILE.feature: TITLE[ #ROW]"')
 
 
 def _stamps(directory: Path) -> dict[Path, tuple[int, int]]:
@@ -236,13 +270,11 @@ def written_ones(found: cassettes.Settings) -> list[tuple[Path, str]]:
     return out
 
 
-def listing(argv: list[str]) -> int:
-    """`pubtest cassettes --written`: the scenarios whose cassettes are written by hand, so
-    unproven against GitHub, each with what its answers cite; 1 when one cites nothing."""
-    parser = argparse.ArgumentParser(prog="pubtest cassettes", description="List a suite's cassettes.")
-    parser.add_argument("--written", action="store_true", required=True,
-                        help="the cassettes written by hand: their scenarios are unproven against GitHub")
-    parser.parse_args(argv)
+@program.command("cassettes", help="List a suite's cassettes that are written by hand.", audience=ANYONE,
+                 examples=["pubtest cassettes --written"])
+def listing(_ctx: Context) -> int:
+    """The scenarios whose cassettes are written by hand, so unproven against GitHub, each
+    with what its answers cite; 1 when one cites nothing."""
     found = cassettes.settings(repository(), _env())
     bad = 0
     for path, scenario in written_ones(found):
@@ -255,45 +287,79 @@ def listing(argv: list[str]) -> int:
     return bad
 
 
-LINKED = ("links", "explain", "tests")
+listing.option("--written", action="store_true", required=True,
+               help="the cassettes written by hand: their scenarios are unproven against GitHub")
 
 
-def linked(argv: list[str]) -> int:
-    """`pubtest links`, `explain` and `tests`: write or read coverage/links.json."""
-    from . import links  # noqa: PLC0415
-    parser = argparse.ArgumentParser(prog="pubtest", allow_abbrev=False)
-    commands = parser.add_subparsers(dest="command", required=True)
-    make = commands.add_parser("links", allow_abbrev=False, help="link each function to the tests that ran it")
-    make.add_argument("--data", type=Path, help="what the traced run left (default: coverage/.coverage; for Rust, coverage/profiles); "
-                      "a directory, such as coverage/record, is read as pubtest.record's files")
-    make.add_argument("--programs", type=Path, help="for Rust, where the traced programs are (default: target/traced/debug)")
-    explain = commands.add_parser("explain", allow_abbrev=False, help="what a module or function is linked to")
-    explain.add_argument("name", help="a module, or one of its functions as MODULE:FUNCTION")
-    wanted = commands.add_parser("tests", allow_abbrev=False, help="the tests for what changed since the links")
-    wanted.add_argument("--args", action="store_true", help="print pytest's arguments, one a line, and nothing else")
-    for command in (make, explain, wanted):
-        command.add_argument("--links", type=Path, help="the links file (default: coverage/links.json)")
-        command.add_argument("--root", type=Path, default=Path.cwd(), help="the source tree (default: here)")
-    args = parser.parse_args(argv)
+def _links_options(command: Any) -> None:
+    command.option("--links", metavar="FILE", type=Path, help="the links file (default: coverage/links.json)")
+    command.option("--root", metavar="DIR", type=Path, default=Path.cwd(), help="the source tree (default: here)")
+
+
+def _links_at(args: argparse.Namespace) -> tuple[Path, Path]:
+    """The source tree, and its links file."""
     root = args.root.resolve()
-    path = args.links or root / "coverage" / "links.json"
+    return root, args.links or root / "coverage" / "links.json"
+
+
+@program.command("links", help="Link each function to the tests that ran it, from a traced run.", writes="local",
+                 audience=ANYONE, examples=["pubtest links", "pubtest links --data coverage/record"])
+def link(ctx: Context) -> None:
+    from . import links  # noqa: PLC0415
+    root, path = _links_at(ctx.args)
     try:
-        source = links.read(root)
-        if args.command == "links":
-            record = links.record(source, args.data, args.programs)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(links.dump(record), encoding="utf-8")
-            functions = [f for module in record["modules"].values() for f in module["functions"].values()]
-            print(f"{len(record['tests'])} tests linked to {sum(bool(f['tests']) for f in functions)} "
-                  f"of {len(functions)} functions")
-        elif args.command == "explain":
-            print("\n".join(links.explained(source, links.load(path), args.name)))
-        else:
-            _tests(source, links.load(path), args.args)
+        record = links.record(links.read(root), ctx.args.data, ctx.args.programs)
     except links.NoLinks as failed:
-        print(f"pubtest {args.command}: {failed}", file=sys.stderr)
-        return 1
-    return 0
+        raise No(str(failed)) from None
+    made = links.dump(record)
+    if ctx.args.check:
+        if not path.is_file() or path.read_text(encoding="utf-8") != made:
+            print(f"would write {path}")
+            raise Exit(1)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(made, encoding="utf-8")
+    functions = [f for module in record["modules"].values() for f in module["functions"].values()]
+    print(f"{len(record['tests'])} tests linked to {sum(bool(f['tests']) for f in functions)} "
+          f"of {len(functions)} functions")
+
+
+link.option("--data", metavar="PATH", type=Path,
+            help="what the traced run left (default: coverage/.coverage; for Rust, coverage/profiles); "
+                 "a directory, such as coverage/record, is read as pubtest.record's files")
+link.option("--programs", metavar="DIR", type=Path,
+            help="for Rust, where the traced programs are (default: target/traced/debug)")
+_links_options(link)
+
+
+@program.command("explain", help="Show what a module or function imports, what imports it, and its tests.",
+                 audience=ANYONE, examples=["pubtest explain prices", "pubtest explain prices:gross"])
+def explain(ctx: Context) -> None:
+    from . import links  # noqa: PLC0415
+    root, path = _links_at(ctx.args)
+    try:
+        print("\n".join(links.explained(links.read(root), links.load(path), ctx.args.name)))
+    except links.NoLinks as failed:
+        raise No(str(failed)) from None
+
+
+explain.operand("name", help="a module, or one of its functions as MODULE:FUNCTION")
+_links_options(explain)
+
+
+@program.command("tests", help="List the tests to run for what changed since the links were made.", audience=ANYONE,
+                 examples=["pubtest tests", "pubtest tests --args"])
+def tests(ctx: Context) -> None:
+    from . import links  # noqa: PLC0415
+    root, path = _links_at(ctx.args)
+    try:
+        _tests(links.read(root), links.load(path), ctx.args.args)
+    except links.NoLinks as failed:
+        raise No(str(failed)) from None
+
+
+tests.option("--args", action="store_true", help="print pytest's arguments, one a line, and nothing else")
+_links_options(tests)
 
 
 def _tests(source: Any, record: dict[str, Any], as_arguments: bool) -> None:
@@ -321,32 +387,26 @@ def _copies(text: str) -> int:
     return int(text)
 
 
-def breaking(argv: list[str]) -> int:
-    """`pubtest break`: exit 1 when a planned breakage was missed, or none could be made."""
+@program.command(
+    "break", help="Break the code on purpose, in a copy, and list what no linked test notices. The broken code runs, "
+                  "with this shell's environment: only where nothing can be lost.", audience=ANYONE,
+    examples=["pubtest break prices", "pubtest break prices:gross", "pubtest break --planned"])
+def breaking(ctx: Context) -> int:
+    """Exit 1 when a planned breakage was missed, or none could be made."""
     from . import breaks, links  # noqa: PLC0415
-    parser = argparse.ArgumentParser(
-        prog="pubtest break", allow_abbrev=False,
-        description="Break the code on purpose, in a copy, and list what no linked test notices. The broken code runs: "
-                    "with a refusal gone, its test does what was refused, with this shell's environment. Run it where "
-                    "nothing can be lost, such as a container or CI, with no credentials.")
-    what = parser.add_mutually_exclusive_group(required=True)
-    what.add_argument("name", nargs="?", help="a module, or one of its functions as MODULE:FUNCTION")
-    what.add_argument("--planned", action="store_true", help="the breakages in tests/breaks.json")
-    parser.add_argument("--limit", type=_copies, default=40, help="try at most this many of a module's (default: 40)")
-    parser.add_argument("--jobs", type=_copies, default=min(4, os.cpu_count() or 1), help="how many at a time")
-    parser.add_argument("--links", type=Path, help="the links file (default: coverage/links.json)")
-    parser.add_argument("--root", type=Path, default=Path.cwd(), help="the source tree (default: here)")
-    args = parser.parse_args(argv)
-    root = args.root.resolve()
+    args = ctx.args
+    if args.planned == bool(args.name):
+        raise UsageError("say what to break: a module, one of its functions as MODULE:FUNCTION, or --planned")
+    ctx.warn("the broken code runs with this shell's environment: with a refusal gone, its test does what was refused")
+    root, path = _links_at(args)
     try:
         source = links.read(root)
-        record = links.load(args.links or root / "coverage" / "links.json")
+        record = links.load(path)
         found = breaks.planned(record, source) if args.planned else breaks.made(record, source, args.name)
         chosen = found if args.planned else breaks.sample(found, args.limit)
         tried, left = breaks.attempt(source, runner(root, "python")[1], chosen, args.jobs, strict=args.planned)
     except (breaks.CannotBreak, links.NoLinks) as failed:
-        print(f"pubtest break: {failed}", file=sys.stderr)
-        return 1
+        raise No(str(failed)) from None
     missed = [one for one in tried if not one.caught]
     slow = sum(one.caught and one.slow for one in tried)
     of = f" (of {len(found)} possible)" if len(tried) < len(found) else ""
@@ -360,23 +420,40 @@ def breaking(argv: list[str]) -> int:
     return 1 if missed and args.planned else 0
 
 
+breaking.operand("name", optional=True, help="a module, or one of its functions as MODULE:FUNCTION. The broken code "
+                 "runs: with a refusal gone, its test does what was refused, with this shell's environment. Run it "
+                 "where nothing can be lost, such as a container or CI, with no credentials")
+breaking.option("--planned", action="store_true", help="the breakages in tests/breaks.json")
+breaking.option("--limit", metavar="NUMBER", type=_copies, default=40,
+                help="try at most this many of a module's (default: 40)")
+breaking.option("--jobs", metavar="NUMBER", type=_copies, default=min(4, os.cpu_count() or 1),
+                help="how many at a time")
+_links_options(breaking)
+
+
+@program.command(
+    "record-branch", help="Record a branch's cassettes, check them, ask, and push them to its data repository. It "
+                          "always asks: it refuses --yes, and --no-input without --dry-run.",
+    writes="remote", audience=PERSON,
+    examples=["pubtest record-branch BRANCH", 'pubtest record-branch BRANCH --scenario "FILE: TITLE"',
+              "pubtest record-branch BRANCH --failed", "pubtest record-branch --push-only"])
+def branch(ctx: Context) -> None:
+    from . import record_branch  # noqa: PLC0415
+    record_branch.command(ctx)
+
+
+branch.operand("branch", metavar="BRANCH", optional=True, help="a branch of origin's")
+branch.option("--scenario", action="append", default=[], metavar='"FILE: TITLE"',
+              help="record this scenario only (may repeat)")
+branch.option("--env", metavar="PATH", help="the .env holding the Bitwarden token (else PUBTEST_ENV, else this "
+              "shell's own, else the main checkout's .env)")
+branch.option("--failed", action="store_true",
+              help="record the scenarios the last run of BRANCH here failed, on BRANCH as it is now")
+branch.option("--push-only", action="store_true", help="record nothing: check, ask and push what is recorded")
+
+
 def main(argv: list[str] | None = None) -> int:
-    argv = sys.argv[1:] if argv is None else argv
-    if not argv or argv[0] in ("-h", "--help"):
-        print(__doc__.strip())
-        return 0 if argv else 2
-    if argv[0] == "record-branch":
-        from . import record_branch  # noqa: PLC0415
-        return record_branch.main(argv[1:])
-    if argv[0] == "cassettes":
-        return listing(argv[1:])
-    if argv[0] in LINKED:
-        return linked(argv)
-    if argv[0] == "break":
-        return breaking(argv[1:])
-    if argv[0] != "record":
-        return _fail(f"no command {argv[0]!r}: pubtest record, record-branch, cassettes, links, explain, tests or break", 2)
-    return record(argv[1:])
+    return program.run(argv)
 
 
 if __name__ == "__main__":
