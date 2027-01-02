@@ -1,7 +1,9 @@
 """Loaded by every Python program a pubtest scenario runs (its directory is
 first on PYTHONPATH then): at exit, a program that replayed calls from a
 cassette writes which recorded calls it used to INTEGRATIONS_CASSETTE_REPORT,
-so the scenario fails on a recorded call no process made.
+so the scenario fails on a recorded call no process made. And under
+pubtest.record, with the test in PUBTEST_RECORDER_TEST, it notes which of the
+package's functions the program starts (pubtest.record.child).
 
 What it used is integrations' to say (`transports.cassette_reports()`). A
 sitecustomize of the program's own, further along sys.path, still runs after
@@ -36,5 +38,19 @@ def _chain() -> None:
         spec.loader.exec_module(module)
 
 
+def _record() -> None:
+    if not os.environ.get("PUBTEST_RECORDER_TEST") or sys.version_info < (3, 12):
+        return
+    try:
+        from pubtest import record  # noqa: PLC0415
+    except ImportError:  # a program in another environment, without pubtest
+        return
+    try:
+        record.child()
+    except Exception as failed:  # noqa: BLE001 - the program runs on, and its own sitecustomize loads
+        print(f"pubtest.record: this program is not recorded: {failed}", file=sys.stderr)
+
+
 atexit.register(_report)
+_record()
 _chain()

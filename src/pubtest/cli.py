@@ -264,7 +264,8 @@ def linked(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="pubtest", allow_abbrev=False)
     commands = parser.add_subparsers(dest="command", required=True)
     make = commands.add_parser("links", allow_abbrev=False, help="link each function to the tests that ran it")
-    make.add_argument("--data", type=Path, help="what the traced run left (default: coverage/.coverage; for Rust, coverage/profiles)")
+    make.add_argument("--data", type=Path, help="what the traced run left (default: coverage/.coverage; for Rust, coverage/profiles); "
+                      "a directory, such as coverage/record, is read as pubtest.record's files")
     make.add_argument("--programs", type=Path, help="for Rust, where the traced programs are (default: target/traced/debug)")
     explain = commands.add_parser("explain", allow_abbrev=False, help="what a module or function is linked to")
     explain.add_argument("name", help="a module, or one of its functions as MODULE:FUNCTION")

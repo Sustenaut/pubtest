@@ -18,12 +18,13 @@ import coverage
 import pytest
 from pytest_bdd import given, scenarios, when
 
-from pubtest import breaks, links, rust, trace
+from pubtest import breaks, links, record, rust, trace
 from pubtest.cli import main
 from pubtest.steps import phrase
 
 scenarios("../tests/python-features/breaks.feature")
 scenarios("../tests/python-features/links.feature")
+scenarios("../tests/python-features/record.feature")
 scenarios("../tests/python-features/rust-links.feature")
 
 # A test with no feature, which the traced package has too. Written here, since
@@ -108,6 +109,114 @@ def rust_traced(built) -> Path:
     _rust_suite(built, PUBTEST_PROFILES=str(built / "coverage" / "profiles"), PUBTEST_PROFILES_LIVE="1")
     assert "5 tests linked to 12 of 14 functions" in _pubtest("links", built)
     return built
+
+
+def _recorded(root: Path) -> None:
+    """Run the package's suite with pubtest.record, and no coverage of its own;
+    a run of this suite measures it, and the programs it starts, still."""
+    environment = {name: value for name, value in os.environ.items()
+                   if not name.startswith(("PYTEST_", "PUBTEST_RECORDER"))} | {"PYTHONPATH": str(root / "src")}
+    done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "pubtest.record"],
+                          cwd=root / "tests", env=environment, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stdout + done.stderr
+    said = _pubtest(f"links --data {root / 'coverage' / 'record'}", root)
+    assert "tests linked" in said, said
+
+
+@pytest.fixture(scope="session")
+def recorded(tmp_path_factory) -> Path:
+    root = tmp_path_factory.mktemp("recorded") / "linked"
+    shutil.copytree(FIXTURE, root, ignore=shutil.ignore_patterns("__pycache__"))
+    (root / "tests" / "steps" / "test_names.py").write_text(PLAIN, encoding="utf-8")
+    _recorded(root)
+    assert len(links.load(root / "coverage" / "links.json")["tests"]) == 6
+    return root
+
+
+@given('a copy of the package "linked", its suite recorded and linked')
+def recorded_copy(pubtest_ctx, tmp_path, recorded):
+    pubtest_ctx.copy = tmp_path / "linked"
+    shutil.copytree(recorded, pubtest_ctx.copy, ignore=shutil.ignore_patterns("__pycache__"))
+
+
+@given("the copy is recorded and linked again")
+def recorded_again(pubtest_ctx):
+    _recorded(pubtest_ctx.copy)
+
+
+@given("the copy records again, replaying the recorded answers:")
+def recorded_replays(pubtest_ctx, monkeypatch, datatable):
+    _record(pubtest_ctx, monkeypatch, datatable)
+    recorded_again(pubtest_ctx)
+
+
+@when("I compare the copy's links with those of a traced run")
+def compared(pubtest_ctx, traced):
+    def differ() -> str:
+        mine, theirs = (links.load(root / "coverage" / "links.json") for root in (pubtest_ctx.copy, traced))
+        return "the same" if mine == theirs else json.dumps({"recorded": mine, "traced": theirs}, indent=1)
+    pubtest_ctx.attempt(differ)
+
+
+@given(phrase('the copy\'s record files say they are format {number:d}'))
+def record_format(pubtest_ctx, number):
+    for path in (pubtest_ctx.copy / "coverage" / "record").glob("*.json"):
+        said = json.loads(path.read_text(encoding="utf-8"))
+        path.write_text(json.dumps(said | {"format": number}), encoding="utf-8")
+
+
+@when("I link what the copy recorded")
+def link_recorded(pubtest_ctx):
+    pubtest_ctx.attempt(lambda: _pubtest(f"links --data {pubtest_ctx.copy / 'coverage' / 'record'}", pubtest_ctx.copy))
+
+
+@given("the copy's record files are gone")
+def record_gone(pubtest_ctx):
+    for path in (pubtest_ctx.copy / "coverage" / "record").glob("*.json"):
+        path.unlink()
+
+
+@when(phrase("the recorder starts while sys.monitoring's tools {tools} are taken"))
+def recorder_without_tools(pubtest_ctx, tools, tmp_path):
+    taken = [int(tool) for tool in tools.split(" and ")]
+    free = [tool for tool in taken if sys.monitoring.get_tool(tool) is None]
+    for tool in free:
+        sys.monitoring.use_tool_id(tool, "a scenario")
+    try:
+        pubtest_ctx.attempt(lambda: record.Recorder(set(), tmp_path))
+    finally:
+        for tool in free:
+            sys.monitoring.free_tool_id(tool)
+
+
+@when("a recorder notes a test that starts one of the package's functions twice, and a generator")
+def recorder_notes(pubtest_ctx, tmp_path):
+    def noted() -> dict:
+        import textwrap
+        source = tmp_path / "noted.py"
+        source.write_text(textwrap.dedent('''\
+            def twice(n):
+                return n * 2
+
+
+            def counted(n):
+                yield from range(n)
+            '''), encoding="utf-8")
+        namespace: dict = {}
+        exec(compile(source.read_text(encoding="utf-8"), str(source), "exec"), namespace)  # noqa: S102
+        recorder = record.Recorder({str(source)}, tmp_path / "record")
+        try:
+            recorder.begin("a test")
+            namespace["twice"](1)
+            namespace["twice"](2)
+            list(namespace["counted"](3))
+            recorder.begin(None)
+            namespace["twice"](3)
+        finally:
+            recorder.stop()
+        written = recorder.write()
+        return json.loads(written.read_text(encoding="utf-8"))["ran"]["a test"][str(source)] if written else {}
+    pubtest_ctx.attempt(noted)
 
 
 @given('a copy of the Rust workspace "priced", its suite traced and linked')

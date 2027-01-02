@@ -227,6 +227,8 @@ def _relative(root: Path, path: str) -> str:
 def _python_ran(source: Source, measured: Path) -> tuple[list[str], dict[str, dict[int, set[str]]]]:
     """The tests coverage's data names, as contexts, and for each module those
     that ran each line."""
+    if measured.is_dir():
+        return _recorded(source, measured)
     from coverage import CoverageData
     if not measured.is_file():
         raise NoLinks(f"no coverage data at {measured}: run the suite with -p pubtest.trace first")
@@ -236,6 +238,36 @@ def _python_ran(source: Source, measured: Path) -> tuple[list[str], dict[str, di
     if not contexts:
         raise NoLinks(f"{measured} names no test: run the suite with -p pubtest.trace")
     return contexts, {name: data.contexts_by_lineno(str(path)) for name, path in source.modules.items()}
+
+
+def _recorded(source: Source, directory: Path) -> tuple[list[str], dict[str, dict[int, set[str]]]]:
+    """The same, from the files pubtest.record left: each names, for a test,
+    a line of each function it started."""
+    names = {str(path.resolve()): name for name, path in source.modules.items()}
+    lines: dict[str, dict[int, set[str]]] = {name: {} for name in source.modules}
+    contexts: set[str] = set()
+    for ran in _record_files(directory):
+        for context, files in ran.items():
+            contexts.add(context)
+            for path, numbers in files.items():
+                if path in names:
+                    for line in numbers:
+                        lines[names[path]].setdefault(line, set()).add(context)
+    if not contexts:
+        raise NoLinks(f"{directory} names no test: run the suite with -p pubtest.record")
+    return sorted(contexts), lines
+
+
+RECORD_FORMAT = 1
+
+
+def _record_files(directory: Path) -> Iterator[dict[str, dict[str, list[int]]]]:
+    """What each process pubtest.record ran in noted, from the files it left."""
+    for path in sorted(directory.glob("*.json")):
+        said = json.loads(path.read_text(encoding="utf-8"))
+        if said.get("format") != RECORD_FORMAT:
+            raise NoLinks(f"{path} is not pubtest.record format {RECORD_FORMAT}: run the suite again")
+        yield said["ran"]
 
 
 def _rust_ran(source: Source, profiles: Path, programs: Path) -> tuple[list[str], dict[str, dict[int, set[str]]]]:
