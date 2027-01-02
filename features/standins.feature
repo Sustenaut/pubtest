@@ -30,6 +30,27 @@ Feature: Stand-in programs in place of real ones
     And it prints "pod/web"
     And "kubectl" was run 4 times
 
+  Scenario: Runs at the same time each take an answer of their own
+    Given a stand-in "kubectl" that answers in turn:
+      | args | stdout |
+      | next | a      |
+      | next | b      |
+      | next | c      |
+      | next | d      |
+      | next | e      |
+      | next | f      |
+      | next | g      |
+      | next | h      |
+      | next | i      |
+      | next | j      |
+      | next | k      |
+      | next | l      |
+    When I run "sh -c 'for n in 1 2 3 4 5 6 7 8 9 10 11 12; do kubectl next & done | sort | tr -d \"\\n\"'"
+    Then it succeeds
+    And it prints "abcdefghijkl"
+    And stderr is empty
+    And "kubectl" was run 12 times
+
   Scenario: A program that is not installed is missing
     Given a stand-in "git"
     And "ssh" is not installed

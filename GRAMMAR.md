@@ -196,7 +196,7 @@ gcloud without reaching them.
 | `Given a stand-in "NAME" that prints "T"` | |
 | `Given a stand-in "NAME" that prints:` + docstring | |
 | `Given a stand-in "NAME" that fails, saying "T"` | exits 1 with T on stderr |
-| `Given a stand-in "NAME" that answers in turn:` + table | a row per answer: `args` (a pattern in which only `*` is special, for anything), and optionally `exit`, `stdout`, `stderr`. A run takes the first matching answer not given yet, or the last matching one once all are given |
+| `Given a stand-in "NAME" that answers in turn:` + table | a row per answer: `args` (a pattern in which only `*` is special, for anything), and optionally `exit`, `stdout`, `stderr`. A run takes the first matching answer not given yet, or the last matching one once all are given. Runs at the same time each take their own |
 | `Given a stand-in "NAME" that reads its input` | succeeds, prints nothing, and reads its standard input to the end, as `kubectl apply -f -` does. Only a stand-in that reads waits for its input |
 | `Given only stand-ins are installed` | PATH holds the stand-ins and these tools alone, so any other program is missing: sh, bash, env, cat, echo, printf, mkdir, rm, cp, mv, chmod, ls, sed, grep, head, tail, tr, cut, sort, uniq, wc, dirname, basename, mktemp, date, sleep, true, false, test, touch, readlink, realpath, id, uname |
 | `Given "NAME" is not installed` | without the record/replay harness, only stand-ins and the tools above are installed, NAME not among them; with it, NAME alone is gone: from PATH, its shim too, and for a `Caller`, whose run of it is one of a program not installed |
