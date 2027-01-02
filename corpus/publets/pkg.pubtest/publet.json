@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubtest 0.9.4 is released as v0.9.4 from commit a54c70dbc905b1aad13cf5b1ab29ee2c47685a83.",
+      "content": "pubtest 0.9.5 is released as v0.9.5 from commit 8192066d8f0ca2e4a1af64f8d1de1d6c1c888142.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubtest",
-            "0.9.4",
+            "0.9.5",
             "",
             "",
-            "v0.9.4",
-            "a54c70dbc905b1aad13cf5b1ab29ee2c47685a83"
+            "v0.9.5",
+            "8192066d8f0ca2e4a1af64f8d1de1d6c1c888142"
           ]
         ]
       },
-      "scope": "the published release v0.9.4 of pubtest",
+      "scope": "the published release v0.9.5 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "a54c70dbc905b1aad13cf5b1ab29ee2c47685a83"
+          "revision": "8192066d8f0ca2e4a1af64f8d1de1d6c1c888142"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubtest 0.9.4 was released on 2026-12-31 from commit a54c70dbc905b1aad13cf5b1ab29ee2c47685a83 with these changes.",
+      "content": "pubtest 0.9.5 was released on 2027-01-02 from commit 8192066d8f0ca2e4a1af64f8d1de1d6c1c888142 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,25 +57,29 @@
         ],
         "rows": [
           [
-            "added",
-            "The Python package ships `cublets.json`, pubdep's record of its modules: what each one uses, starts and promises, so a release makes only those wait who use what changed. The wheel's build makes it"
+            "internal",
+            "The record of the Python package's modules counts the two files of `_child`, which a scenario's programs load, as code of `cassettes`"
+          ],
+          [
+            "fixed",
+            "A stand-in that answers in turn gives each answer once when it runs several times at the same time; before, such a run could fail with a JSON error, or two could get the same answer"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.9.4 of pubtest",
+      "scope": "the published release v0.9.5 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "a54c70dbc905b1aad13cf5b1ab29ee2c47685a83"
+          "revision": "8192066d8f0ca2e4a1af64f8d1de1d6c1c888142"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubtest 0.9.4 passed these security checks before release on 2026-12-31.",
+      "content": "pubtest 0.9.5 passed these security checks before release on 2027-01-02.",
       "data": {
         "columns": [
           {
@@ -107,44 +111,44 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52941518800"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/53255385816"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "b80b40d8cf96f3516cdebe0d9cd3a4906955f631863b0998b6167edb6bd25cb6"
+            "41e7bcd259a8b64c9ce3be4194058d692a4ea550c2265e81fcbaca4829730c1d"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "a54c70dbc905b1aad13cf5b1ab29ee2c47685a83"
+            "8192066d8f0ca2e4a1af64f8d1de1d6c1c888142"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "a54c70dbc905b1aad13cf5b1ab29ee2c47685a83"
+            "8192066d8f0ca2e4a1af64f8d1de1d6c1c888142"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.9.4 of pubtest",
+      "scope": "the published release v0.9.5 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "a54c70dbc905b1aad13cf5b1ab29ee2c47685a83"
+          "revision": "8192066d8f0ca2e4a1af64f8d1de1d6c1c888142"
         }
       ]
     }
   },
-  "created": "2026-12-31T00:00:00Z",
+  "created": "2027-01-02T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
