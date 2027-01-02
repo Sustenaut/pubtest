@@ -1,4 +1,0 @@
-{
-  "category": "internal",
-  "change": "The record of the Python package's modules counts the two files of `_child`, which a scenario's programs load, as code of `cassettes`"
-}
