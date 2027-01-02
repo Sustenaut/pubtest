@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "`-p pubtest.record` notes which of the package's functions each test starts with sys.monitoring, without coverage, and `pubtest links --data coverage/record` makes the same links from it as from a traced run, much sooner (Python 3.12 and later)"
-}

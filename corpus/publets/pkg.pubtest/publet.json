@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubtest 0.9.5 is released as v0.9.5 from commit 8192066d8f0ca2e4a1af64f8d1de1d6c1c888142.",
+      "content": "pubtest 0.9.6 is released as v0.9.6 from commit 94159797359239bf12fd8199f2e770ffcfb68953.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubtest",
-            "0.9.5",
+            "0.9.6",
             "",
             "",
-            "v0.9.5",
-            "8192066d8f0ca2e4a1af64f8d1de1d6c1c888142"
+            "v0.9.6",
+            "94159797359239bf12fd8199f2e770ffcfb68953"
           ]
         ]
       },
-      "scope": "the published release v0.9.5 of pubtest",
+      "scope": "the published release v0.9.6 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "8192066d8f0ca2e4a1af64f8d1de1d6c1c888142"
+          "revision": "94159797359239bf12fd8199f2e770ffcfb68953"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubtest 0.9.5 was released on 2027-01-02 from commit 8192066d8f0ca2e4a1af64f8d1de1d6c1c888142 with these changes.",
+      "content": "pubtest 0.9.6 was released on 2027-01-02 from commit 94159797359239bf12fd8199f2e770ffcfb68953 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,29 +57,25 @@
         ],
         "rows": [
           [
-            "internal",
-            "The record of the Python package's modules counts the two files of `_child`, which a scenario's programs load, as code of `cassettes`"
-          ],
-          [
-            "fixed",
-            "A stand-in that answers in turn gives each answer once when it runs several times at the same time; before, such a run could fail with a JSON error, or two could get the same answer"
+            "added",
+            "`-p pubtest.record` notes which of the package's functions each test starts with sys.monitoring, without coverage, and `pubtest links --data coverage/record` makes the same links from it as from a traced run, much sooner (Python 3.12 and later)"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.9.5 of pubtest",
+      "scope": "the published release v0.9.6 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "8192066d8f0ca2e4a1af64f8d1de1d6c1c888142"
+          "revision": "94159797359239bf12fd8199f2e770ffcfb68953"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubtest 0.9.5 passed these security checks before release on 2027-01-02.",
+      "content": "pubtest 0.9.6 passed these security checks before release on 2027-01-02.",
       "data": {
         "columns": [
           {
@@ -111,39 +107,39 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/53255385816"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/53302664399"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "41e7bcd259a8b64c9ce3be4194058d692a4ea550c2265e81fcbaca4829730c1d"
+            "5bf4e16b6940f1c3c680412484ce2874028f91083e8e5eef133221b369c3fb42"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "8192066d8f0ca2e4a1af64f8d1de1d6c1c888142"
+            "94159797359239bf12fd8199f2e770ffcfb68953"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "8192066d8f0ca2e4a1af64f8d1de1d6c1c888142"
+            "94159797359239bf12fd8199f2e770ffcfb68953"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.9.5 of pubtest",
+      "scope": "the published release v0.9.6 of pubtest",
       "sources": [
         {
           "ref": "pubtest",
-          "revision": "8192066d8f0ca2e4a1af64f8d1de1d6c1c888142"
+          "revision": "94159797359239bf12fd8199f2e770ffcfb68953"
         }
       ]
     }
