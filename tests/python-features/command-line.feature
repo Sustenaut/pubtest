@@ -28,6 +28,14 @@ Feature: pubtest's command line
       | 5  | record-branch | remote | ["person"]        |
       | 6  | tests         | false  | ["person", "llm"] |
 
+  Scenario: What break runs is said where an LLM reads it
+    When I run "pubtest --describe"
+    Then it prints "The broken code runs, with this shell's environment"
+
+  Scenario: break says what it runs before it runs it
+    When I run "pubtest break prices"
+    Then stderr mentions "warning: the broken code runs with this shell's environment"
+
   Rule: record ends with one of pubcli's exit codes, whatever the suite ended with
 
     Background:

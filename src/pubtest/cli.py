@@ -388,7 +388,8 @@ def _copies(text: str) -> int:
 
 
 @program.command(
-    "break", help="Break the code on purpose, in a copy, and list what no linked test notices.", audience=ANYONE,
+    "break", help="Break the code on purpose, in a copy, and list what no linked test notices. The broken code runs, "
+                  "with this shell's environment: only where nothing can be lost.", audience=ANYONE,
     examples=["pubtest break prices", "pubtest break prices:gross", "pubtest break --planned"])
 def breaking(ctx: Context) -> int:
     """Exit 1 when a planned breakage was missed, or none could be made."""
@@ -396,7 +397,7 @@ def breaking(ctx: Context) -> int:
     args = ctx.args
     if args.planned == bool(args.name):
         raise UsageError("say what to break: a module, one of its functions as MODULE:FUNCTION, or --planned")
-    ctx.verbose("the broken code runs with this shell's environment: with a refusal gone, its test does what was refused")
+    ctx.warn("the broken code runs with this shell's environment: with a refusal gone, its test does what was refused")
     root, path = _links_at(args)
     try:
         source = links.read(root)
@@ -431,7 +432,8 @@ _links_options(breaking)
 
 
 @program.command(
-    "record-branch", help="Record a branch's cassettes, check them, ask, and push them to its data repository.",
+    "record-branch", help="Record a branch's cassettes, check them, ask, and push them to its data repository. It "
+                          "always asks: it refuses --yes, and --no-input without --dry-run.",
     writes="remote", audience=PERSON,
     examples=["pubtest record-branch BRANCH", 'pubtest record-branch BRANCH --scenario "FILE: TITLE"',
               "pubtest record-branch BRANCH --failed", "pubtest record-branch --push-only"])

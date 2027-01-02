@@ -471,8 +471,20 @@ Feature: Recording a branch, from any checkout of its repository
       When I run "pubtest record-branch feat/x --dry-run"
       Then it succeeds
       And it prints "Would record every scenario of feat/x, check the recordings, and ask before pushing them"
+      And it prints "Would first clone"
       And the suite was not run
       And GitHub has no recording "f/one.json"
+
+    Scenario: With --no-input it records nothing either, since it would have to ask
+      When I run "pubtest record-branch feat/x --no-input"
+      Then the exit code is 77
+      And stderr mentions "record-branch always asks before it pushes, so it can't run with --no-input"
+      And the suite was not run
+
+    Scenario: A dry run asks nothing, so it takes --no-input
+      When I run "pubtest record-branch feat/x --no-input --dry-run"
+      Then it succeeds
+      And it prints "Would record every scenario of feat/x"
 
   Rule: A failed or stopped recording pushes nothing
 

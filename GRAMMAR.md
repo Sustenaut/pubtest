@@ -517,7 +517,8 @@ makes no call is never out of date. With no data repository it prints the
 `--create-data-repo` asks, runs it (`--yes` skips the question), then commits the repository's README,
 `pubrules.json` (`{"kind": "content"}`) and `integrations.json` (excluding
 everything) and pushes them. In the Python package, `--dry-run` says what it would
-record, create or move, and does nothing; and the command exits with one of pubcli's
+record, create or move, and changes nothing (with `--changed` it runs the suite once, in
+replay, to find what is out of date); and the command exits with one of pubcli's
 codes: 1 when a scenario failed, 66 when the suite ran none, 78 when it did not run.
 
 **A scenario's names while recording.** A repository a step makes in the test org has a

@@ -41,7 +41,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pubcli import Context, No, UsageError
+from pubcli import Context, Denied, No, UsageError
 
 from . import cassettes
 from .cassettes import HARNESS
@@ -839,6 +839,8 @@ def _interrupt(signum: int, _frame: object) -> None:
 
 def command(ctx: Context) -> None:
     args = arguments(ctx.args)
+    if args.no_input and not ctx.dry_run:
+        raise Denied("record-branch always asks before it pushes, so it can't run with --no-input; --dry-run asks nothing")
     for signum in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(signum, _interrupt)
     try:
@@ -851,6 +853,8 @@ def command(ctx: Context) -> None:
                 if ctx.dry_run:
                     say(f"Would record {', '.join(asked) or 'every scenario'} of {args.branch}, check the recordings, "
                         f"and ask before pushing them from {at.data}")
+                    if not at.data.exists():
+                        say(f"Would first clone {at.data_name} there, or create it, private, if GitHub has none")
                     return
                 run = record(at, lock, args.branch, asked, args.env, failed_at)
                 left = remember(at, run)
