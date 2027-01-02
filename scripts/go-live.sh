@@ -47,13 +47,10 @@ step "1. Back up the release key (corpus/.publet/signing.key) to Bitwarden as pu
 [ -f corpus/.publet/signing.key ] || { echo "   no corpus/.publet/signing.key here: run this in the checkout that made it"; exit 1; }
 tag=$(gh release view --repo "$owner/pubsec" --json tagName -q .tagName)
 pubsec=(uvx --from "https://github.com/$owner/pubsec/releases/download/$tag/pubsec-${tag#v}-py3-none-any.whl" pubsec)
-if "${pubsec[@]}" signing-key backup --dry-run 2>&1 | grep -q "already"; then
-  skip "pub-signing-key-$repo is in Bitwarden"
-else
-  "${pubsec[@]}" signing-key backup --dry-run
-  ask "Write it to Bitwarden (pubsec asks for a token that may write to project Pub)?"
-  "${pubsec[@]}" signing-key backup
-fi
+# The dry run can't tell whether the key is stored already, and the backup leaves a stored key alone.
+"${pubsec[@]}" signing-key backup --dry-run
+ask "Write it to Bitwarden, unless it is there (pubsec asks for a token that may write to project Pub)?"
+"${pubsec[@]}" signing-key backup
 
 step "2. SonarQube Cloud: the project $sonar_key, Automatic Analysis off, and its token as SONAR_TOKEN"
 if gh secret list --repo "$slug" --json name -q '.[].name' | grep -qx SONAR_TOKEN; then
