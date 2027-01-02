@@ -2,7 +2,7 @@
 first on PYTHONPATH then): at exit, a program that replayed calls from a
 cassette writes which recorded calls it used to INTEGRATIONS_CASSETTE_REPORT,
 so the scenario fails on a recorded call no process made. And under
-pubtest.record, with the test in PUBTEST_RECORD_TEST, it notes which of the
+pubtest.record, with the test in PUBTEST_RECORDER_TEST, it notes which of the
 package's functions the program starts (pubtest.record.child).
 
 What it used is integrations' to say (`transports.cassette_reports()`). A
@@ -39,7 +39,7 @@ def _chain() -> None:
 
 
 def _record() -> None:
-    if not os.environ.get("PUBTEST_RECORD_TEST") or sys.version_info < (3, 12):
+    if not os.environ.get("PUBTEST_RECORDER_TEST") or sys.version_info < (3, 12):
         return
     try:
         from pubtest import record  # noqa: PLC0415

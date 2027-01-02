@@ -174,8 +174,9 @@ pubtest links --data coverage/record
 
 Workers of pytest-xdist are recorded, and so are the Python programs a test
 starts: the plugin puts pubtest's sitecustomize on their PYTHONPATH, and tells
-them the test in `PUBTEST_RECORD_TEST`. A program in an environment without
-pubtest is not recorded. The plugin needs one of sys.monitoring's free tool ids
+them the test in `PUBTEST_RECORDER_TEST`. A program in an environment without
+pubtest is not recorded, nor is one whose PYTHONPATH a test replaces, which
+coverage's `patch = ["subprocess"]` still reaches through its own `.pth` file. The plugin needs one of sys.monitoring's free tool ids
 (3 or 4), and refuses to start without one.
 
 The links are measured, never declared, so they cannot name a test that does

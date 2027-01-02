@@ -14,7 +14,7 @@ there is no line coverage from this run.
 The package's modules are those `pubtest links` reads (links.read). Each
 process writes what it noted into a file of its own: every xdist worker, and
 every Python program a test starts, which loads pubtest's sitecustomize
-(`_child/`) and is told its test through PUBTEST_RECORD_TEST. A scenario's
+(`_child/`) and is told its test through PUBTEST_RECORDER_TEST. A scenario's
 recorded answers are noted beside it, as pubtest.trace notes them.
 """
 
@@ -33,9 +33,9 @@ from . import links
 
 # Where each process writes what it noted, the project whose package is
 # noted, and the test a program started by a test runs for.
-DIR = "PUBTEST_RECORD"
-ROOT = "PUBTEST_RECORD_ROOT"
-TEST = "PUBTEST_RECORD_TEST"
+DIR = "PUBTEST_RECORDER_DIR"
+ROOT = "PUBTEST_RECORDER_ROOT"
+TEST = "PUBTEST_RECORDER_TEST"
 # The tool ids sys.monitoring leaves free: 0 is a debugger's, 1 coverage's,
 # 2 a profiler's and 5 an optimizer's.
 TOOLS = (3, 4)
@@ -106,7 +106,7 @@ class Recorder:
 
 
 def child() -> None:
-    """In a program a test started, with the test in PUBTEST_RECORD_TEST:
+    """In a program a test started, with the test in PUBTEST_RECORDER_TEST:
     note what it runs, and write it as it ends."""
     import atexit  # noqa: PLC0415
     recorder = Recorder(own_files(Path(os.environ[ROOT])), Path(os.environ[DIR]))
