@@ -1,0 +1,4 @@
+{
+  "category": "internal",
+  "change": "The corpus links the corpus's key to its Cloud KMS ML-DSA-87 release key object (release-pubtest-schryer), which releases already sign with, and attests its legacy objects with it"
+}
