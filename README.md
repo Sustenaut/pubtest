@@ -15,6 +15,26 @@ answers, secrets, git), are pubtest's, in the same words everywhere. The same
 features run against both packages, under pytest-bdd, cucumber-js and
 quickpickle, so a step means the same in Python and in Node.
 
+## Installing
+
+<!-- pubrules:begin install -->
+
+From PyPI:
+
+```sh
+pip install pubtestrules
+```
+
+It installs the command `pubtest`.
+
+For Node, from a release's tag on GitHub, with its version in place of `X.Y.Z`:
+
+```sh
+npm install --save-exact github:Sustenaut/pubtest#vX.Y.Z
+```
+
+<!-- pubrules:end install -->
+
 ## Python
 
 pubrules's managed `tests/requirements-pubrules.txt` pins pubtest for every
@@ -54,9 +74,7 @@ def http_client():
 
 ## Node
 
-```sh
-npm install --save-dev --save-exact github:Sustenaut/pubtest#v0.1.0
-```
+It is used in tests alone, so add `--save-dev` to the command under [Installing](#installing).
 
 ```js
 // features/support/steps.js, for cucumber-js
@@ -342,6 +360,36 @@ a step changes GRAMMAR.md, both packages and a feature, in one pull request,
 and records itself with `pubrel add`. Releases are cut with `pubrel prepare`
 from a checkout whose `corpus/.publet` holds the release key.
 
+## Versioning
+
+<!-- pubrules:begin versioning -->
+
+pubrel works out each release's version from what changed since the last one. From 1.0, a change that breaks what users rely on raises the major version, an addition the minor version and a fix the patch version. Below 1.0 each moves one place: at `0.y.z`, a break raises `y`, and anything else raises `z`.
+
+What each release changed is in [`CHANGELOG.md`](https://github.com/Sustenaut/pubtest/blob/main/CHANGELOG.md).
+
+<!-- pubrules:end versioning -->
+
+## Minimum versions
+
+<!-- pubrules:begin minimum -->
+
+The oldest Python version it runs on is `requires-python` in [`pyproject.toml`](https://github.com/Sustenaut/pubtest/blob/main/pyproject.toml). The oldest Node version it runs on is `engines.node` in [`package.json`](https://github.com/Sustenaut/pubtest/blob/main/package.json).
+
+<!-- pubrules:end minimum -->
+
+## Security
+
+<!-- pubrules:begin security -->
+
+Please report a vulnerability [privately](https://github.com/Sustenaut/pubtest/security/advisories/new), not in a public issue. [`SECURITY.md`](https://github.com/Sustenaut/pubtest/blob/main/SECURITY.md) says what is checked, and what it doesn't protect against.
+
+<!-- pubrules:end security -->
+
 ## Licence
 
-Apache-2.0.
+<!-- pubrules:begin licence -->
+
+Licensed under Apache-2.0: see [`LICENSE`](https://github.com/Sustenaut/pubtest/blob/main/LICENSE).
+
+<!-- pubrules:end licence -->
