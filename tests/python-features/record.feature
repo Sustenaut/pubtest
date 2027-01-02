@@ -64,6 +64,12 @@ Feature: Links from a recorded run, without coverage
       When a recorder notes a test that starts one of the package's functions twice, and a generator
       Then the result is "[2, 6]"
 
+    Scenario: A new run links only what it recorded itself
+      Given "tests/steps/test_names.py" is removed from the copy
+      And the copy is recorded and linked again
+      When I run pubtest "explain names:plain"
+      Then the result includes "no test runs it"
+
   Rule: What the recorder cannot tell is refused, never guessed
 
     Scenario: Record files of another format are refused

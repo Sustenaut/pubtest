@@ -135,6 +135,12 @@ def pytest_configure(config: Any) -> None:
         raise pytest.UsageError("pubtest.record needs Python 3.12 or later (sys.monitoring); use pubtest.trace")
     root = Path(os.environ.get(ROOT) or _project(Path(config.rootpath))).resolve()
     out = Path(os.environ.get(DIR) or root / "coverage" / "record").resolve()
+    if DIR not in os.environ:
+        # The run starts here, not in one of its xdist workers or in a pytest a
+        # test started, which inherit the directory: an earlier run's notes go,
+        # or they would be linked against code that has moved since.
+        for left in out.glob("*.json"):
+            left.unlink()
     os.environ[ROOT], os.environ[DIR] = str(root), str(out)
     # Programs a test starts load pubtest's sitecustomize, which chains to any other.
     path = os.environ.get("PYTHONPATH", "")

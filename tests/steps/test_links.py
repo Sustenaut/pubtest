@@ -120,7 +120,8 @@ def _recorded(root: Path) -> None:
     done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "pubtest.record"],
                           cwd=root / "tests", env=environment, capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "6 tests linked" in _pubtest(f"links --data {root / 'coverage' / 'record'}", root)
+    said = _pubtest(f"links --data {root / 'coverage' / 'record'}", root)
+    assert "tests linked" in said, said
 
 
 @pytest.fixture(scope="session")
@@ -129,6 +130,7 @@ def recorded(tmp_path_factory) -> Path:
     shutil.copytree(FIXTURE, root, ignore=shutil.ignore_patterns("__pycache__"))
     (root / "tests" / "steps" / "test_names.py").write_text(PLAIN, encoding="utf-8")
     _recorded(root)
+    assert len(links.load(root / "coverage" / "links.json")["tests"]) == 6
     return root
 
 

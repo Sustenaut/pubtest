@@ -45,7 +45,10 @@ def _record() -> None:
         from pubtest import record  # noqa: PLC0415
     except ImportError:  # a program in another environment, without pubtest
         return
-    record.child()
+    try:
+        record.child()
+    except Exception as failed:  # noqa: BLE001 - the program runs on, and its own sitecustomize loads
+        print(f"pubtest.record: this program is not recorded: {failed}", file=sys.stderr)
 
 
 atexit.register(_report)
