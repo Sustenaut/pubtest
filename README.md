@@ -161,6 +161,23 @@ only the first test of a line. Workers of pytest-xdist are traced, and so are
 the Python programs a test starts, where coverage has `patch = ["subprocess"]`.
 The coverage version it needs is in the extra `pubtestrules[links]`.
 
+On Python 3.12 and later, a run without coverage gives the same links much
+sooner. `-p pubtest.record` asks sys.monitoring to say once where each of the
+package's functions starts, and is then quiet there until the next test, so a
+test costs little more than it does without the plugin. It counts no lines, so
+it gives no line coverage:
+
+```sh
+cd tests && pytest -n auto -p pubtest.record   # each process writes coverage/record/<pid>-*.json
+pubtest links --data coverage/record
+```
+
+Workers of pytest-xdist are recorded, and so are the Python programs a test
+starts: the plugin puts pubtest's sitecustomize on their PYTHONPATH, and tells
+them the test in `PUBTEST_RECORD_TEST`. A program in an environment without
+pubtest is not recorded. The plugin needs one of sys.monitoring's free tool ids
+(3 or 4), and refuses to start without one.
+
 The links are measured, never declared, so they cannot name a test that does
 not run the code. They live in `coverage/links.json`, are not committed, and
 go out of date with the code: `pubtest tests` compares each function with the
