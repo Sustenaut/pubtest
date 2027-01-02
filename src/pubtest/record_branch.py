@@ -41,6 +41,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from pubcli import Context, No, UsageError
+
 from . import cassettes
 from .cassettes import HARNESS
 from .data_repos import create_data_repo
@@ -66,11 +68,7 @@ GITHUB_TOKENS = ("GH_TOKEN", *OTHER_TOKENS)
 
 
 class Stop(Exception):
-    """What ends the run, in one line, and its exit status."""
-
-    def __init__(self, message: str, code: int = 1) -> None:
-        super().__init__(message)
-        self.code = code
+    """What ends the run, in one line."""
 
 
 class Interrupted(KeyboardInterrupt):
@@ -630,7 +628,7 @@ def record(at: Checkout, lock: int, branch: str, scenarios: list[str], env_file:
         if not at.data.exists():
             made = create_data_repo(at.owner, at.repo, at.data, at.cassettes, _environment())
             if made:
-                raise Stop(f"the data repository {at.data_name} could not be made", made)
+                raise Stop(f"the data repository {at.data_name} could not be made")
         at.cassettes.mkdir(parents=True, exist_ok=True)
         # The cassettes' directory is named outright: from the worktree, pubtest's
         # own ../<folder>-data is somewhere else. Every release honours it.
@@ -647,15 +645,14 @@ def record(at: Checkout, lock: int, branch: str, scenarios: list[str], env_file:
             for suite, program in programs:
                 say(f"== Recording {suite} (the output is also in {at.log})")
                 code = run.stream(["./with-secrets", str(program), "record", *(scenarios or ["--all"])], tree, env)
-                # pytest's 5 is no scenario of its own: the ones asked for, or all there are, are
+                # 66 (5, in a pubtest before 0.10) is no scenario of its own: the ones asked for, or all there are, are
                 # the other suite's, as where tests/ holds only pubrules' Python tooling.
-                if code == 5 and suite == "python" and len(programs) > 1:
+                if code in (5, 66) and suite == "python" and len(programs) > 1:
                     say("== python: no scenarios of its own, so nothing to record")
                 elif code == 1:
                     failed = 1  # scenarios failed: the harness says which, below
                 elif code:
-                    raise Stop(f"the recording failed (exit {code}); nothing was pushed. Its output is in {at.log}",
-                               code)
+                    raise Stop(f"the recording failed (exit {code}); nothing was pushed. Its output is in {at.log}")
         finally:
             os.close(run.log)
         done.failed, done.passed, ran = results(at.results)
@@ -667,7 +664,7 @@ def record(at: Checkout, lock: int, branch: str, scenarios: list[str], env_file:
         else:
             if not done.failed:
                 raise Stop(f"the recording failed (exit 1), and no scenario said it did; nothing was pushed. "
-                           f"Its output is in {at.log}", 1)
+                           f"Its output is in {at.log}")
             say(f"== {len(done.failed)} scenario{'s' * (len(done.failed) != 1)} failed, so "
                 f"{'they were' if len(done.failed) != 1 else 'it was'} not recorded:")
             for name in done.failed:
@@ -732,7 +729,7 @@ def check(at: Checkout) -> None:
                    f"They are in {at.data}")
 
 
-def push(at: Checkout, branch: str | None, run: Recorded | None = None) -> None:
+def push(at: Checkout, branch: str | None, run: Recorded | None = None, *, ask: bool = True) -> None:
     if not at.data.exists():
         raise Stop(f"there is no {at.data}: there is no recording to push")
     _check_data(at)
@@ -781,6 +778,9 @@ def push(at: Checkout, branch: str | None, run: Recorded | None = None) -> None:
     steps = ([add, commit] if found else [])
     steps.append(["git", "-C", str(at.data), "push", "-q", "origin", target])
     by_hand = " && ".join(shlex.join(s) for s in steps)
+    if not ask:
+        say(f"\nDry run: not pushed. They are in {at.data}. To push them without recording again:\n  {by_hand}")
+        return
     sys.stdout.write("\nPush these recordings? [y/N] ")
     sys.stdout.flush()
     if sys.stdin.readline().strip() not in ("y", "Y"):
@@ -798,27 +798,23 @@ def push(at: Checkout, branch: str | None, run: Recorded | None = None) -> None:
 
 # --- the command ---------------------------------------------------------------------------
 
-def arguments(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog=PROG, description="Record a branch's cassettes, check them, ask, and push "
-                                     "them to the repository's private data repository.")
-    parser.add_argument("branch", nargs="?", metavar="BRANCH", help="a branch of origin's")
-    parser.add_argument("--scenario", action="append", default=[], metavar='"FILE: TITLE"',
-                        help="record this scenario only (may repeat)")
-    parser.add_argument("--env", metavar="PATH", help=f"the .env holding {BITWARDEN_VARIABLE} (else {ENV}, else {BITWARDEN_VARIABLE} itself, "
-                        "else the main checkout's .env)")
-    parser.add_argument("--failed", action="store_true",
-                        help="record the scenarios the last run of BRANCH here failed, on BRANCH as it is now")
-    parser.add_argument("--push-only", action="store_true", help="record nothing: check, ask and push what is recorded")
-    args = parser.parse_args(argv)
+def arguments(args: argparse.Namespace) -> argparse.Namespace:
+    """What was asked, once it makes sense."""
+    if args.yes:
+        raise UsageError("record-branch takes no --yes: a person says whether these recordings are pushed")
     if args.push_only and (args.scenario or args.env or args.failed):
-        parser.error("--push-only records nothing: it takes no --scenario, --failed or --env")
+        raise UsageError("--push-only records nothing: it takes no --scenario, --failed or --env")
     if args.failed and args.scenario:
-        parser.error("--failed records the scenarios the last run failed: it takes no --scenario")
+        raise UsageError("--failed records the scenarios the last run failed: it takes no --scenario")
     if args.branch is None and not args.push_only:
-        parser.error("say which BRANCH to record")
+        raise UsageError("say which BRANCH to record")
     if args.branch is not None:
-        args.branch = branch_name(args.branch) or parser.error("BRANCH is not a branch's name")
-    args.scenario = [scenario_name(s) or parser.error('--scenario takes "FILE: TITLE"') for s in args.scenario]
+        args.branch = branch_name(args.branch)
+        if args.branch is None:
+            raise UsageError("BRANCH is not a branch's name")
+    args.scenario = [scenario_name(s) for s in args.scenario]
+    if None in args.scenario:
+        raise UsageError('--scenario takes "FILE: TITLE"')
     return args
 
 
@@ -841,8 +837,8 @@ def _interrupt(signum: int, _frame: object) -> None:
     raise Interrupted(signum)
 
 
-def main(argv: list[str]) -> int:
-    args = arguments(argv)
+def command(ctx: Context) -> None:
+    args = arguments(ctx.args)
     for signum in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(signum, _interrupt)
     try:
@@ -852,9 +848,13 @@ def main(argv: list[str]) -> int:
             run, left = None, []
             if not args.push_only:
                 failed_at, asked = failed_before(at, args.branch) if args.failed else (None, args.scenario)
+                if ctx.dry_run:
+                    say(f"Would record {', '.join(asked) or 'every scenario'} of {args.branch}, check the recordings, "
+                        f"and ask before pushing them from {at.data}")
+                    return
                 run = record(at, lock, args.branch, asked, args.env, failed_at)
                 left = remember(at, run)
-            push(at, args.branch, run)
+            push(at, args.branch, run, ask=not ctx.dry_run)
             if run is not None and left and not run.failed:
                 say(f"Still to record, from an earlier run: {len(left)} scenario{'s' * (len(left) != 1)} "
                     f"(`{PROG} {args.branch} --failed`)")
@@ -863,13 +863,10 @@ def main(argv: list[str]) -> int:
                            f"record {'them' if len(run.failed) != 1 else 'it'} with "
                            f"`{PROG} {args.branch} --failed`")
     except Stop as e:
-        print(f"{PROG}: {e}", file=sys.stderr)
-        return e.code
+        raise No(str(e)) from None
     except OSError as e:
-        print(f"{PROG}: {e}", file=sys.stderr)
-        return 1
+        raise No(str(e)) from None
     except KeyboardInterrupt as e:
         print(f"\n{PROG}: stopped. Any recording made is in the data repository; "
               "run it again, or --push-only to push what there is", file=sys.stderr)
-        return 128 + getattr(e, "signum", signal.SIGINT)
-    return 0
+        raise SystemExit(128 + getattr(e, "signum", signal.SIGINT)) from None

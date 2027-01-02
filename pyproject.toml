@@ -13,7 +13,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [{ name = "David Schryer", email = "schryer@gmail.com" }]
-dependencies = ["pytest>=8", "pytest-bdd>=8.1"]
+dependencies = ["pubcli>=0.3.0", "pytest>=8", "pytest-bdd>=8.1"]
 
 # What `pubtest links` and the plugin pubtest.trace need; a suite has them already.
 [project.optional-dependencies]

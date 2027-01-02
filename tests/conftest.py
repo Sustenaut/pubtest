@@ -280,7 +280,7 @@ def list_written(ctx, monkeypatch):
         out, err = io.StringIO(), io.StringIO()
         monkeypatch.chdir(ctx.directory)
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = cli.listing(["--written"])
+            code = cli.main(["cassettes", "--written"])
         return {"code": code, "lines": out.getvalue().splitlines(), "problems": err.getvalue()}
     ctx.attempt(listed)
 

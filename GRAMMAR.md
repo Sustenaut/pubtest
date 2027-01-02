@@ -514,9 +514,11 @@ longer fits its cassette, or whose text, step code or integrations release
 differ from what its cassette's `current.recorded` says; a scenario that
 makes no call is never out of date. With no data repository it prints the
 `gh repo create OWNER/<repo>-data --private --clone` it needs and stops;
-`--create-data-repo` runs it, then commits the repository's README,
+`--create-data-repo` asks, runs it (`--yes` skips the question), then commits the repository's README,
 `pubrules.json` (`{"kind": "content"}`) and `integrations.json` (excluding
-everything) and pushes them.
+everything) and pushes them. In the Python package, `--dry-run` says what it would
+record, create or move, and does nothing; and the command exits with one of pubcli's
+codes: 1 when a scenario failed, 66 when the suite ran none, 78 when it did not run.
 
 **A scenario's names while recording.** A repository a step makes in the test org has a
 `rec-*` name there, which INTEGRATIONS_NAMES maps to the scenario's (`o/r`). While
@@ -591,9 +593,9 @@ whose code you trust. In order:
    says it passed failed. When scenarios fail (the suite's exit 1), they are
    listed and the run goes on with the cassettes of those that passed, which
    the push commits alone; it then ends with exit 1. Any other failure, or an
-   exit 1 no scenario explains, ends the run with its exit status. Where
+   exit 1 no scenario explains, ends the run with exit 1, saying its status. Where
    both suites record, a Python suite that finds no scenarios of its own
-   (pytest's exit 5, as where tests/ holds only pubrules' Python tooling) has
+   (`pubtest record`'s exit 66, or 5 before pubcli, as where tests/ holds only pubrules' Python tooling) has
    nothing to record, and the run goes on.
 7. Every file a push would send, in any commit not pushed, is checked: the test
    org's name (`INTEGRATIONS_TEST_ORG`, else `SustenautTest`), a test
